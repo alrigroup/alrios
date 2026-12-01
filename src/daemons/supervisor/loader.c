@@ -125,12 +125,46 @@ static int has_arapp_header(const char *path) {
     return 0;
 }
 
+static void write_verified_seal(const char *outdir) {
+    if (!outdir) return;
+    char seal[1200];
+    snprintf(seal, sizeof(seal), "%s/.arapp_verified", outdir);
+    FILE *f = fopen(seal, "wb");
+    if (f) {
+        fputs("verified\n", f);
+        fclose(f);
+    }
+}
+
+static int verify_extracted_seal(const char *app_dir, const char *entry, const char *package_path) {
+#ifdef _WIN32
+    (void)app_dir; (void)entry; (void)package_path;
+    return 0;
+#else
+    char seal[1200], entry_path[1200];
+    struct stat seal_st, pkg_st, entry_st;
+    snprintf(seal, sizeof(seal), "%s/.arapp_verified", app_dir);
+    if (stat(seal, &seal_st) != 0) return -1;
+    if (package_path && stat(package_path, &pkg_st) == 0) {
+        if (pkg_st.st_mtime > seal_st.st_mtime) return -1;
+    }
+    if (entry && entry[0]) {
+        snprintf(entry_path, sizeof(entry_path), "%s/%s", app_dir, entry);
+        if (stat(entry_path, &entry_st) == 0) {
+            if (entry_st.st_mtime > seal_st.st_mtime) return -1;
+        }
+    }
+    return 0;
+#endif
+}
+
 static void extract_arapp(const char *archive, const char *outdir) {
     rm_rf(outdir);
     if (arpkg_is_arpkg(archive)) {
         const char *pass = getenv("ALRIOS_PACKAGE_KEY");
         int rc = arpkg_unpack(archive, outdir, pass);
         if (rc == 0) {
+            write_verified_seal(outdir);
             alri_printf("    " GRN "✓" RST " Unpacked proprietary ARPKG package: " DIM "%s" RST "\n", archive);
             return;
         } else if (rc == -2) {
@@ -160,6 +194,7 @@ static void extract_arapp(const char *archive, const char *outdir) {
         }
     }
     zip_reader_close(z);
+    write_verified_seal(outdir);
 }
 
 static int is_exe_file(const char *path) {
@@ -609,6 +644,14 @@ static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
         return;
     }
 
+    if (verify_extracted_seal(a->dir, a->m.entry, a->package_path) != 0) {
+        a->pid = 0;
+        a->state = APP_CRASHED;
+        alri_printf("    " RED "x" RST " Integrity rejected " BLD "%s" RST
+                    " (extracted binary tampered or unverified)\n", a->name);
+        return;
+    }
+
     if (a->m.requires_count > 0) {
         int missing = 0;
         for (int i = 0; i < a->m.requires_count; i++) {
@@ -774,6 +817,13 @@ static void scan_arapp_file(ar_supervisor_context_t *ctx,
     }
 
     if (!is_cache_fresh(ctx, arapp_path, cache_dir)) {
+        char reason[160] = {0};
+        int prc = ar_supervisor_policy_evaluate_package(ctx, arapp_path, reason, sizeof(reason));
+        if (prc != ALRIOS_POLICY_OK) {
+            alri_printf("    " RED "x" RST " Refusing unverified package extraction: " DIM "%s" RST " (%s)\n",
+                        arapp_path, reason[0] ? reason : "policy rejected");
+            return;
+        }
         extract_arapp(arapp_path, cache_dir);
     } else {
         alri_printf("    " DIM "→ cache fresh" RST " %s\n", cache_dir);
