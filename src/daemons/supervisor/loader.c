@@ -18,9 +18,14 @@
 #include <alrios/platform/aros_hal.h>
 #include <alrios/platform/ar_kernel.h>
 #include "alrios/package/arpkg.h"
+#include "alrios/package/arapp_v2.h"
 #include "zip.h"
 #include "log.h"
 
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -125,37 +130,295 @@ static int has_arapp_header(const char *path) {
     return 0;
 }
 
-static void write_verified_seal(const char *outdir) {
-    if (!outdir) return;
-    char seal[1200];
-    snprintf(seal, sizeof(seal), "%s/.arapp_verified", outdir);
-    FILE *f = fopen(seal, "wb");
-    if (f) {
-        fputs("verified\n", f);
-        fclose(f);
+#define ALRIOS_ENTRYPOINT_MAX_SIZE (512ULL * 1024ULL * 1024ULL)
+#define ALRIOS_ARAPP_V2_MAX_PKG_SIZE (64ULL * 1024ULL * 1024ULL)
+
+static const char *strip_dot_slash(const char *p) {
+    while (p && p[0] == '.' && (p[1] == '/' || p[1] == '\\')) {
+        p += 2;
     }
+    return p;
 }
 
-static int verify_extracted_seal(const char *app_dir, const char *entry, const char *package_path) {
-#ifdef _WIN32
-    (void)app_dir; (void)entry; (void)package_path;
-    return 0;
-#else
-    char seal[1200], entry_path[1200];
-    struct stat seal_st, pkg_st, entry_st;
-    snprintf(seal, sizeof(seal), "%s/.arapp_verified", app_dir);
-    if (stat(seal, &seal_st) != 0) return -1;
-    if (package_path && stat(package_path, &pkg_st) == 0) {
-        if (pkg_st.st_mtime > seal_st.st_mtime) return -1;
+static int is_safe_entry_relpath(const char *path) {
+    const char *p;
+    if (!path || path[0] == '\0') return 0;
+    if (path[0] == '/' || path[0] == '\\') return 0;
+    if (path[1] == ':' && ((path[0] >= 'a' && path[0] <= 'z') ||
+                           (path[0] >= 'A' && path[0] <= 'Z'))) {
+        return 0;
     }
-    if (entry && entry[0]) {
-        snprintf(entry_path, sizeof(entry_path), "%s/%s", app_dir, entry);
-        if (stat(entry_path, &entry_st) == 0) {
-            if (entry_st.st_mtime > seal_st.st_mtime) return -1;
+    p = path;
+    while (*p) {
+        const char *seg_start;
+        size_t seg_len;
+        while (*p == '/' || *p == '\\') p++;
+        if (!*p) break;
+        seg_start = p;
+        while (*p && *p != '/' && *p != '\\') p++;
+        seg_len = (size_t)(p - seg_start);
+        if (seg_len == 2U && seg_start[0] == '.' && seg_start[1] == '.') {
+            return 0;
         }
     }
+    return 1;
+}
+
+static int sha256_regular_file_fd(const char *path, uint8_t out_hash[32]) {
+#ifdef _WIN32
+    (void)path; (void)out_hash;
+    return -1;
+#else
+    int fd;
+    struct stat st;
+    EVP_MD_CTX *mdctx;
+    uint8_t buf[16384];
+    unsigned int digest_len = 0;
+
+    if (!path || !out_hash) return -1;
+    fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return -1;
+
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 ||
+        (uint64_t)st.st_size > ALRIOS_ENTRYPOINT_MAX_SIZE) {
+        close(fd);
+        return -1;
+    }
+
+    mdctx = EVP_MD_CTX_new();
+    if (!mdctx) {
+        close(fd);
+        return -1;
+    }
+    if (EVP_DigestInit_ex(mdctx, EVP_sha256(), NULL) != 1) {
+        EVP_MD_CTX_free(mdctx);
+        close(fd);
+        return -1;
+    }
+
+    for (;;) {
+        ssize_t n = read(fd, buf, sizeof(buf));
+        if (n > 0) {
+            if (EVP_DigestUpdate(mdctx, buf, (size_t)n) != 1) {
+                EVP_MD_CTX_free(mdctx);
+                close(fd);
+                return -1;
+            }
+        } else if (n == 0) {
+            break;
+        } else {
+            if (errno == EINTR) continue;
+            EVP_MD_CTX_free(mdctx);
+            close(fd);
+            return -1;
+        }
+    }
+
+    if (EVP_DigestFinal_ex(mdctx, out_hash, &digest_len) != 1 || digest_len != 32U) {
+        EVP_MD_CTX_free(mdctx);
+        close(fd);
+        return -1;
+    }
+    EVP_MD_CTX_free(mdctx);
+    close(fd);
     return 0;
 #endif
+}
+
+static int zip_evp_digest_cb(const void *data, size_t len, void *ctx) {
+    EVP_MD_CTX *mdctx = (EVP_MD_CTX *)ctx;
+    if (!mdctx || (!data && len > 0U)) return -1;
+    if (len == 0U) return 0;
+    return EVP_DigestUpdate(mdctx, data, len) == 1 ? 0 : -1;
+}
+
+static int sha256_arapp_v2_entry(const char *package_path, uint8_t out_hash[32], int *out_is_v2) {
+#ifdef _WIN32
+    (void)package_path; (void)out_hash;
+    if (out_is_v2) *out_is_v2 = 0;
+    return -1;
+#else
+    static const uint8_t v2_magic[ALRIOS_ARAPP_V2_MAGIC_SIZE] = {
+        'A', 'L', 'R', 'I', 'G', 'R', 'O', 'U',
+        'P', '@', 'A', 'R', 'A', 'P', 'P', 0U
+    };
+    int fd;
+    struct stat st;
+    uint8_t hdr[ALRIOS_ARAPP_V2_MAGIC_SIZE];
+    ssize_t n;
+    size_t pkg_len;
+    size_t total = 0;
+    uint8_t *pkg_buf;
+    alrios_arapp_v2_view_t view;
+    unsigned int digest_len = 0;
+
+    if (out_is_v2) *out_is_v2 = 0;
+    fd = open(package_path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return -1;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0) {
+        close(fd);
+        return -1;
+    }
+    if ((size_t)st.st_size < ALRIOS_ARAPP_V2_MAGIC_SIZE) {
+        close(fd);
+        return -1;
+    }
+    n = read(fd, hdr, sizeof(hdr));
+    if (n != (ssize_t)sizeof(hdr)) {
+        close(fd);
+        return -1;
+    }
+    if (memcmp(hdr, v2_magic, sizeof(v2_magic)) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (out_is_v2) *out_is_v2 = 1;
+
+    if ((uint64_t)st.st_size > ALRIOS_ARAPP_V2_MAX_PKG_SIZE ||
+        (uint64_t)st.st_size < ALRIOS_ARAPP_V2_HEADER_SIZE) {
+        close(fd);
+        return -1;
+    }
+    pkg_len = (size_t)st.st_size;
+    pkg_buf = (uint8_t *)malloc(pkg_len);
+    if (!pkg_buf) {
+        close(fd);
+        return -1;
+    }
+    memcpy(pkg_buf, hdr, sizeof(hdr));
+    total = sizeof(hdr);
+    while (total < pkg_len) {
+        ssize_t r = read(fd, pkg_buf + total, pkg_len - total);
+        if (r > 0) {
+            total += (size_t)r;
+        } else if (r == 0) {
+            free(pkg_buf);
+            close(fd);
+            return -1;
+        } else if (errno != EINTR) {
+            free(pkg_buf);
+            close(fd);
+            return -1;
+        }
+    }
+    close(fd);
+
+    if (alrios_arapp_v2_validate(pkg_buf, pkg_len, (uint64_t)time(NULL),
+                                 ALRIOS_ARAPP_V2_MAX_CLOCK_SKEW_SECONDS, &view) != ALRIOS_ARAPP_V2_OK) {
+        free(pkg_buf);
+        return -1;
+    }
+    if ((view.flags & ALRIOS_ARAPP_V2_FLAG_ENCRYPTED_GCM) != 0U) {
+        free(pkg_buf);
+        return -1;
+    }
+    if (EVP_Digest(view.ciphertext, view.ciphertext_len,
+                   out_hash, &digest_len, EVP_sha256(), NULL) != 1 ||
+        digest_len != 32U) {
+        free(pkg_buf);
+        return -1;
+    }
+    free(pkg_buf);
+    return 0;
+#endif
+}
+
+static int sha256_package_entry(const char *package_path, const char *entry, uint8_t out_hash[32]) {
+    int is_v2 = 0;
+
+    if (!package_path || !entry || !out_hash) return -1;
+
+    if (arpkg_is_arpkg(package_path)) {
+        const char *pass = getenv("ALRIOS_PACKAGE_KEY");
+        return arpkg_read_entry_sha256(package_path, entry, pass, out_hash) == ARPKG_OK ? 0 : -1;
+    }
+
+    if (sha256_arapp_v2_entry(package_path, out_hash, &is_v2) == 0) {
+        return 0;
+    }
+    if (is_v2) {
+        return -1;
+    }
+
+    zip_reader_t *z = zip_reader_open_arapp(package_path);
+    if (!z) z = zip_reader_open(package_path);
+    if (!z) return -1;
+
+    const char *norm_target = strip_dot_slash(entry);
+    int count = zip_reader_count(z);
+    int found_idx = -1;
+    for (int i = 0; i < count; i++) {
+        zip_entry_t ze;
+        if (zip_reader_entry(z, i, &ze) == 0) {
+            if (strcmp(strip_dot_slash(ze.name), norm_target) == 0) {
+                found_idx = i;
+                break;
+            }
+        }
+    }
+    if (found_idx < 0) {
+        zip_reader_close(z);
+        return -1;
+    }
+
+    EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
+    if (!mdctx) {
+        zip_reader_close(z);
+        return -1;
+    }
+    if (EVP_DigestInit_ex(mdctx, EVP_sha256(), NULL) != 1) {
+        EVP_MD_CTX_free(mdctx);
+        zip_reader_close(z);
+        return -1;
+    }
+    int rrc = zip_reader_read_entry_cb(z, found_idx, zip_evp_digest_cb, mdctx);
+    unsigned int digest_len = 0;
+    if (rrc != 0 || EVP_DigestFinal_ex(mdctx, out_hash, &digest_len) != 1 || digest_len != 32U) {
+        EVP_MD_CTX_free(mdctx);
+        zip_reader_close(z);
+        return -1;
+    }
+    EVP_MD_CTX_free(mdctx);
+    zip_reader_close(z);
+    return 0;
+}
+
+int ar_supervisor_verify_entrypoint_sha256(const char *app_dir,
+                                           const char *entry,
+                                           const char *package_path) {
+    char entry_path[1024];
+    int written;
+    uint8_t disk_sha256[32];
+    uint8_t pkg_sha256[32];
+
+    if (!app_dir || app_dir[0] == '\0' ||
+        !entry || entry[0] == '\0' ||
+        !package_path || package_path[0] == '\0') {
+        return -1;
+    }
+    if (!is_safe_entry_relpath(entry)) {
+        return -1;
+    }
+
+#ifdef _WIN32
+    written = snprintf(entry_path, sizeof(entry_path), "%s\\%s", app_dir, entry);
+#else
+    written = snprintf(entry_path, sizeof(entry_path), "%s/%s", app_dir, entry);
+#endif
+    if (written <= 0 || (size_t)written >= sizeof(entry_path)) {
+        return -1;
+    }
+
+    if (sha256_regular_file_fd(entry_path, disk_sha256) != 0) {
+        return -1;
+    }
+    if (sha256_package_entry(package_path, entry, pkg_sha256) != 0) {
+        return -1;
+    }
+    if (CRYPTO_memcmp(disk_sha256, pkg_sha256, 32U) != 0) {
+        return -1;
+    }
+    return 0;
 }
 
 static void extract_arapp(const char *archive, const char *outdir) {
@@ -164,7 +427,6 @@ static void extract_arapp(const char *archive, const char *outdir) {
         const char *pass = getenv("ALRIOS_PACKAGE_KEY");
         int rc = arpkg_unpack(archive, outdir, pass);
         if (rc == 0) {
-            write_verified_seal(outdir);
             alri_printf("    " GRN "✓" RST " Unpacked proprietary ARPKG package: " DIM "%s" RST "\n", archive);
             return;
         } else if (rc == -2) {
@@ -194,7 +456,6 @@ static void extract_arapp(const char *archive, const char *outdir) {
         }
     }
     zip_reader_close(z);
-    write_verified_seal(outdir);
 }
 
 static int is_exe_file(const char *path) {
@@ -644,11 +905,24 @@ static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
         return;
     }
 
-    if (verify_extracted_seal(a->dir, a->m.entry, a->package_path) != 0) {
+    char entry[AR_ENTRY_MAX];
+    memset(entry, 0, sizeof(entry));
+    if (a->m.runtime == AR_RUNTIME_NATIVE) {
+        char platform[32];
+        ar_platform_detect(platform, sizeof(platform));
+        if (ar_manifest_get_platform_entry(&a->m, platform, entry, sizeof(entry)) != 0 ||
+            entry[0] == '\0') {
+            snprintf(entry, sizeof(entry), "%s", a->m.entry);
+        }
+    } else {
+        snprintf(entry, sizeof(entry), "%s", a->m.entry);
+    }
+
+    if (ar_supervisor_verify_entrypoint_sha256(a->dir, entry, a->package_path) != 0) {
         a->pid = 0;
         a->state = APP_CRASHED;
         alri_printf("    " RED "x" RST " Integrity rejected " BLD "%s" RST
-                    " (extracted binary tampered or unverified)\n", a->name);
+                    " (entrypoint SHA-256 mismatch or invalid file)\n", a->name);
         return;
     }
 

@@ -570,3 +570,178 @@ int arpkg_unpack(const char *package_file, const char *dest_dir, const char *pas
     free(file_payload);
     return ARPKG_ERR_ARGUMENT;
 }
+
+static const char *strip_dot_slash(const char *p) {
+    while (p && p[0] == '.' && (p[1] == '/' || p[1] == '\\')) {
+        p += 2;
+    }
+    return p;
+}
+
+static int find_entry_sha256_in_payload(const uint8_t *payload,
+                                        size_t payload_len,
+                                        const char *entry_path,
+                                        uint8_t out_sha256[32]) {
+    const char *norm_target;
+    size_t offset = 0;
+    uint32_t file_count = 0;
+
+    if (!payload || payload_len < sizeof(uint32_t) || !entry_path || !out_sha256) {
+        return ARPKG_ERR_ARGUMENT;
+    }
+    norm_target = strip_dot_slash(entry_path);
+    if (!is_safe_relative_path(norm_target)) {
+        return ARPKG_ERR_PATH_TRAVERSAL;
+    }
+
+    memcpy(&file_count, payload + offset, sizeof(file_count));
+    offset += sizeof(file_count);
+
+    for (uint32_t i = 0; i < file_count; i++) {
+        arpkg_toc_entry_t entry;
+        const char *norm_entry;
+
+        if (sizeof(arpkg_toc_entry_t) > payload_len - offset) {
+            return ARPKG_ERR_IO;
+        }
+        memcpy(&entry, payload + offset, sizeof(entry));
+        offset += sizeof(entry);
+
+        entry.path[sizeof(entry.path) - 1] = '\0';
+        if (!is_safe_relative_path(entry.path)) {
+            return ARPKG_ERR_PATH_TRAVERSAL;
+        }
+        if (entry.file_size > (uint64_t)(payload_len - offset)) {
+            return ARPKG_ERR_IO;
+        }
+
+        norm_entry = strip_dot_slash(entry.path);
+        if (strcmp(norm_entry, norm_target) == 0) {
+            unsigned int digest_len = 0;
+            if (EVP_Digest(payload + offset, (size_t)entry.file_size,
+                           out_sha256, &digest_len, EVP_sha256(), NULL) != 1 ||
+                digest_len != 32U) {
+                return ARPKG_ERR_IO;
+            }
+            return ARPKG_OK;
+        }
+        offset += (size_t)entry.file_size;
+    }
+
+    return ARPKG_ERR_ARGUMENT;
+}
+
+int arpkg_read_entry_sha256(const char *package_file,
+                            const char *entry_path,
+                            const char *passphrase,
+                            uint8_t out_sha256[32]) {
+    FILE *f;
+    long total_len;
+    size_t actual_file_size;
+    arpkg_header_t hdr;
+    size_t available_payload;
+    size_t payload_len;
+    uint8_t *file_payload;
+
+    if (!package_file || !entry_path || !out_sha256) {
+        return ARPKG_ERR_ARGUMENT;
+    }
+
+    f = fopen(package_file, "rb");
+    if (!f) return ARPKG_ERR_IO;
+
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return ARPKG_ERR_IO;
+    }
+    total_len = ftell(f);
+    if (total_len < (long)sizeof(arpkg_header_t) || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return ARPKG_ERR_IO;
+    }
+    actual_file_size = (size_t)total_len;
+
+    if (fread(&hdr, 1, sizeof(hdr), f) != sizeof(hdr)) {
+        fclose(f);
+        return ARPKG_ERR_IO;
+    }
+    if (memcmp(hdr.magic, ARPKG_MAGIC, ARPKG_MAGIC_LEN) != 0 ||
+        hdr.version != ARPKG_VERSION) {
+        fclose(f);
+        return ARPKG_ERR_ARGUMENT;
+    }
+    if (hdr.payload_size > ARPKG_MAX_PAYLOAD_SIZE) {
+        fclose(f);
+        return ARPKG_ERR_BOMB_LIMIT;
+    }
+    available_payload = actual_file_size - sizeof(hdr);
+    if ((size_t)hdr.payload_size > available_payload ||
+        hdr.file_count > ARPKG_MAX_FILES) {
+        fclose(f);
+        return ARPKG_ERR_BOMB_LIMIT;
+    }
+
+    payload_len = (size_t)hdr.payload_size;
+    if (payload_len > SIZE_MAX - 1U) {
+        fclose(f);
+        return ARPKG_ERR_BOMB_LIMIT;
+    }
+    file_payload = (uint8_t *)malloc(payload_len + 1U);
+    if (!file_payload) {
+        fclose(f);
+        return ARPKG_ERR_BOMB_LIMIT;
+    }
+    if (fread(file_payload, 1, payload_len, f) != payload_len) {
+        free(file_payload);
+        fclose(f);
+        return ARPKG_ERR_IO;
+    }
+    fclose(f);
+
+    if (hdr.mode == ARPKG_MODE_NORMAL) {
+        int rc = find_entry_sha256_in_payload(file_payload, payload_len,
+                                              entry_path, out_sha256);
+        free(file_payload);
+        return rc;
+    } else if (hdr.mode == ARPKG_MODE_ENCRYPTED) {
+        uint8_t aes_key[32];
+        uint8_t *plaintext;
+        size_t aad_len;
+        int crypt_rc;
+        int rc;
+
+        if (!passphrase || passphrase[0] == '\0') {
+            free(file_payload);
+            return ARPKG_ERR_REQUIRES_KEY;
+        }
+        if (derive_key_pbkdf2(passphrase, hdr.salt, aes_key) != 0) {
+            free(file_payload);
+            return ARPKG_ERR_ARGUMENT;
+        }
+        plaintext = (uint8_t *)malloc(payload_len + 1U);
+        if (!plaintext) {
+            alrios_explicit_zeroize(aes_key, sizeof(aes_key));
+            free(file_payload);
+            return ARPKG_ERR_BOMB_LIMIT;
+        }
+        aad_len = offsetof(arpkg_header_t, tag);
+        crypt_rc = alrios_aes256_gcm_decrypt(file_payload, payload_len,
+                                             (const uint8_t *)&hdr, aad_len,
+                                             hdr.tag, aes_key, hdr.iv, plaintext);
+        alrios_explicit_zeroize(aes_key, sizeof(aes_key));
+        free(file_payload);
+        if (crypt_rc != ALRIOS_CRYPTO_OK) {
+            alrios_explicit_zeroize(plaintext, payload_len);
+            free(plaintext);
+            return ARPKG_ERR_AUTH_FAIL;
+        }
+        rc = find_entry_sha256_in_payload(plaintext, payload_len,
+                                          entry_path, out_sha256);
+        alrios_explicit_zeroize(plaintext, payload_len);
+        free(plaintext);
+        return rc;
+    }
+
+    free(file_payload);
+    return ARPKG_ERR_ARGUMENT;
+}
