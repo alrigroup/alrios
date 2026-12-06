@@ -581,6 +581,32 @@ int zip_reader_extract(zip_reader_t *z, int idx, const char *outdir) {
     return 0;
 }
 
+int zip_reader_read_entry_cb(zip_reader_t *z, int idx,
+                             int (*cb)(const void *data, size_t len, void *ctx),
+                             void *ctx) {
+    if (!z || idx < 0 || idx >= z->entry_count || !cb) return -1;
+    if (z->methods[idx] != ZIP_METHOD_STORED) return -2;
+    if (z->sizes_comp[idx] < 0 || z->sizes_uncomp[idx] != z->sizes_comp[idx]) return -1;
+
+    if (fseek(z->fp, z->offsets[idx], SEEK_SET) != 0) return -1;
+    unsigned char lfh[30];
+    if (read_exact(z->fp, lfh, sizeof(lfh)) != 0) return -1;
+    if (lfh[0] != 'P' || lfh[1] != 'K' || lfh[2] != 3 || lfh[3] != 4) return -1;
+    int lfname_len = read_le16(lfh + 26);
+    int lfextra_len = read_le16(lfh + 28);
+    if (fseek(z->fp, lfname_len + lfextra_len, SEEK_CUR) != 0) return -1;
+
+    unsigned char data[4096];
+    int remaining = z->sizes_comp[idx];
+    while (remaining > 0) {
+        size_t chunk = (remaining > 4096) ? 4096U : (size_t)remaining;
+        if (read_exact(z->fp, data, chunk) != 0) return -1;
+        if (cb(data, chunk, ctx) != 0) return -1;
+        remaining -= (int)chunk;
+    }
+    return 0;
+}
+
 void zip_reader_close(zip_reader_t *z) {
     if (!z) return;
     fclose(z->fp);

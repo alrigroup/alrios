@@ -83,6 +83,12 @@ int arpkg_pack_encrypted(const char *source_dir, const char *output_file,
 int arpkg_unpack(const char *package_file, const char *dest_dir,
                  const char *passphrase);
 
+/* Compute SHA-256 of a specific entry inside an ARPKG package in memory */
+int arpkg_read_entry_sha256(const char *package_file,
+                            const char *entry_path,
+                            const char *passphrase,
+                            uint8_t out_sha256[32]);
+
 #ifdef __cplusplus
 }
 #endif
