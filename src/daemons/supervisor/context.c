@@ -87,6 +87,7 @@ ar_supervisor_context_t *ar_supervisor_context_create(void) {
     ar_supervisor_get_apps_dir(ctx, ctx->apps_dir, sizeof(ctx->apps_dir));
     ar_supervisor_get_run_dir(ctx, ctx->run_dir, sizeof(ctx->run_dir));
     ar_supervisor_set_temp_dir(ctx, ctx->base_dir);
+    ar_watchdog_config_default(&ctx->watchdog_cfg);
 
     return ctx;
 }
@@ -132,11 +133,21 @@ int ar_supervisor_context_create_with_config(
         if (config->enable_router) {
             (void)ar_supervisor_init_router(ctx, NULL);
         }
+
+        if (config->crash_log_dir[0]) {
+            snprintf(ctx->crash_log_dir, sizeof(ctx->crash_log_dir), "%s", config->crash_log_dir);
+        }
+        if (config->watchdog.struct_size > 0U) {
+            ctx->watchdog_cfg = config->watchdog;
+        } else {
+            ar_watchdog_config_default(&ctx->watchdog_cfg);
+        }
     } else {
         ar_supervisor_get_base_dir(ctx, ctx->base_dir, sizeof(ctx->base_dir));
         ar_supervisor_get_apps_dir(ctx, ctx->apps_dir, sizeof(ctx->apps_dir));
         ar_supervisor_get_run_dir(ctx, ctx->run_dir, sizeof(ctx->run_dir));
         ar_supervisor_set_temp_dir(ctx, ctx->base_dir);
+        ar_watchdog_config_default(&ctx->watchdog_cfg);
     }
 
     *out_ctx = ctx;
