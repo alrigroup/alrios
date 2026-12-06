@@ -43,6 +43,14 @@ int os_process_spawn_fd(int executable_fd,
                         char *const argv[],
                         char *const envp[],
                         unsigned int flags);
+int os_process_spawn_isolated(const char *path,
+                              char *const argv[],
+                              char *const envp[],
+                              const char *working_directory,
+                              unsigned int flags,
+                              int stdout_fd,
+                              int stderr_fd,
+                              const ar_process_isolation_opts_t *isolation);
 int os_process_run_callback(int (*callback)(void *), void *arg);
 int os_process_wait(int pid);
 int os_process_wait_raw(int pid, int *status);

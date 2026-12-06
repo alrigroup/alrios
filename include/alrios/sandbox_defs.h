@@ -25,7 +25,13 @@
 #define ALRIOS_CGROUP_SLOT_MAX           64
 #define ALRIOS_CGROUP_DEFAULT_ROOT       "/sys/fs/cgroup/alrios"
 
+#define ALRIOS_APP_UID_MIN               61000U
+#define ALRIOS_APP_UID_MAX               65000U
+#define ALRIOS_APP_UID_RANGE             (ALRIOS_APP_UID_MAX - ALRIOS_APP_UID_MIN + 1U)
+
 int alrios_sandbox_apply_seccomp(void);
+int alrios_sandbox_derive_app_id_ugid(const char *app_id, uint32_t *out_uid, uint32_t *out_gid);
+int alrios_sandbox_verify_proc_hidepid(void);
 int alrios_sandbox_setup_cgroups(const char *slot_id, pid_t pid);
 int alrios_sandbox_set_cgroup_root(const char *root_path);
 const char *alrios_sandbox_get_cgroup_root(void);

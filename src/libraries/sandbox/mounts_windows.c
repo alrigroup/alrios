@@ -219,3 +219,7 @@ int alrios_mount_setup_app_mounts(const char *app_id,
 
     return ALRIOS_MOUNT_OK;
 }
+
+int alrios_sandbox_verify_proc_hidepid(void) {
+    return -1;
+}

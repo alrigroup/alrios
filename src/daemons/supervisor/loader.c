@@ -17,6 +17,8 @@
 #include "ar_path.h"
 #include <alrios/platform/aros_hal.h>
 #include <alrios/platform/ar_kernel.h>
+#include "alrios/sandbox_defs.h"
+#include "alrios/sandbox/mounts.h"
 #include "alrios/package/arpkg.h"
 #include "zip.h"
 #include "log.h"
@@ -26,6 +28,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include <fcntl.h>
+#include <errno.h>
 
 #define RST "\033[0m"
 #define RED "\033[31m"
@@ -342,6 +345,110 @@ static void ar_log_app_event(ar_supervisor_context_t *ctx, const char *app_name,
     }
 }
 
+#ifdef __linux__
+static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
+                                      const ar_app_manifest_t *m,
+                                      const char *app_dir,
+                                      const char *exec_path,
+                                      const char *runtime_path,
+                                      char *const argv[],
+                                      unsigned int flags,
+                                      int stdout_fd,
+                                      int stderr_fd) {
+    uint32_t uid = 0U;
+    uint32_t gid = 0U;
+    if (!m || alrios_sandbox_derive_app_id_ugid(m->name, &uid, &gid) != 0) {
+        return -1;
+    }
+
+    char data_dir[1024];
+    data_dir[0] = '\0';
+    if (access("/var/lib/alrios/data", F_OK) == 0) {
+        int n = snprintf(data_dir, sizeof(data_dir), "/var/lib/alrios/data/%s", m->name);
+        if (n < 0 || (size_t)n >= sizeof(data_dir)) {
+            return -1;
+        }
+    } else if (ctx && ctx->base_dir[0] != '\0') {
+        char data_base[1024];
+        int n = snprintf(data_base, sizeof(data_base), "%s/data", ctx->base_dir);
+        if (n > 0 && (size_t)n < sizeof(data_base)) {
+            (void)mkdir(data_base, 0755);
+            n = snprintf(data_dir, sizeof(data_dir), "%s/%s", data_base, m->name);
+            if (n < 0 || (size_t)n >= sizeof(data_dir)) {
+                return -1;
+            }
+        }
+    }
+
+    if (data_dir[0] != '\0') {
+        if (mkdir(data_dir, 0700) != 0 && errno != EEXIST) {
+            data_dir[0] = '\0';
+        } else if (geteuid() == 0) {
+            int dir_fd = open(data_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (dir_fd < 0) {
+                return -1;
+            }
+            if (fchown(dir_fd, (uid_t)uid, (gid_t)gid) != 0) {
+                (void)close(dir_fd);
+                return -1;
+            }
+            (void)close(dir_fd);
+        }
+    }
+
+    const char *rx_roots[12];
+    size_t rx_count = 0U;
+    if (app_dir && app_dir[0] != '\0' && access(app_dir, F_OK) == 0) {
+        rx_roots[rx_count++] = app_dir;
+    }
+    if (runtime_path && runtime_path[0] != '\0' && access(runtime_path, F_OK) == 0) {
+        rx_roots[rx_count++] = runtime_path;
+    }
+
+    static const char *const sys_rx_candidates[] = {
+        "/lib", "/lib64", "/usr/lib", "/usr/lib64",
+        "/etc/ld.so.cache", "/dev/null", "/dev/urandom"
+    };
+    for (size_t i = 0U; i < sizeof(sys_rx_candidates) / sizeof(sys_rx_candidates[0]); ++i) {
+        if (rx_count < (sizeof(rx_roots) / sizeof(rx_roots[0])) &&
+            access(sys_rx_candidates[i], F_OK) == 0) {
+            rx_roots[rx_count++] = sys_rx_candidates[i];
+        }
+    }
+
+    const char *rw_roots[1];
+    size_t rw_count = 0U;
+    if (data_dir[0] != '\0' && access(data_dir, F_OK) == 0) {
+        rw_roots[rw_count++] = data_dir;
+    }
+
+    alrios_profile_t profile = PROFILE_ENTERPRISE_BAL;
+    if (ctx) {
+        (void)ar_supervisor_policy_get_profile(ctx, &profile);
+    }
+
+    ar_process_isolation_opts_t iso;
+    memset(&iso, 0, sizeof(iso));
+    iso.struct_version = AR_PROCESS_ISOLATION_ABI_VERSION;
+    iso.struct_size = (uint32_t)sizeof(iso);
+    iso.uid = (unsigned long)uid;
+    iso.gid = (unsigned long)gid;
+    iso.landlock_rx_roots = rx_roots;
+    iso.landlock_rx_count = rx_count;
+    iso.landlock_rw_roots = rw_roots;
+    iso.landlock_rw_count = rw_count;
+    iso.require_landlock = (profile == PROFILE_SOVEREIGN_MAX) ? 1 : 0;
+    iso.enable_seccomp = 1;
+    iso.drop_privileges_if_root = 1;
+    iso.apply_seccomp_fn = alrios_sandbox_apply_seccomp;
+
+    return ar_process_spawn_isolated(
+        exec_path, argv, NULL, app_dir,
+        flags | AR_PROCESS_FLAG_NO_DUMPABLE | AR_PROCESS_FLAG_NO_NEW_PRIVS,
+        stdout_fd, stderr_fd, &iso);
+}
+#endif
+
 static void spawn_survive_check(loader_app_t *a) {
     if (!a || a->state != APP_RUNNING || a->pid <= 0) return;
     for (int i = 0; i < 6; i++) {
@@ -409,10 +516,17 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
         argv[1] = NULL;
         int stdout_fd = -1, stderr_fd = -1;
         ar_ensure_app_log_files(ctx, m->name, &stdout_fd, &stderr_fd);
+#ifdef __linux__
+        int pid = spawn_isolated_app_process(ctx, m, app_dir, libpath, NULL, argv,
+                                             AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
+                                             AR_PROCESS_FLAG_NEW_GROUP,
+                                             stdout_fd, stderr_fd);
+#else
         int pid = ar_process_spawn_redirect(libpath, argv, NULL, app_dir,
                                             AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
                                             AR_PROCESS_FLAG_NEW_GROUP,
                                             stdout_fd, stderr_fd);
+#endif
 #ifdef _WIN32
         if (stdout_fd >= 0) _close(stdout_fd);
         if (stderr_fd >= 0) _close(stderr_fd);
@@ -509,11 +623,19 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
 
     int stdout_fd = -1, stderr_fd = -1;
     ar_ensure_app_log_files(ctx, m->name, &stdout_fd, &stderr_fd);
+#ifdef __linux__
+    int pid = spawn_isolated_app_process(ctx, m, app_dir, rt_path, rt_path, argv,
+                                         AR_PROCESS_FLAG_SEARCH_PATH |
+                                         AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
+                                         AR_PROCESS_FLAG_NEW_GROUP,
+                                         stdout_fd, stderr_fd);
+#else
     int pid = ar_process_spawn_redirect(rt_path, argv, NULL, app_dir,
                                         AR_PROCESS_FLAG_SEARCH_PATH |
                                         AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
                                         AR_PROCESS_FLAG_NEW_GROUP,
                                         stdout_fd, stderr_fd);
+#endif
 #ifdef _WIN32
     if (stdout_fd >= 0) _close(stdout_fd);
     if (stderr_fd >= 0) _close(stderr_fd);

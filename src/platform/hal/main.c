@@ -76,6 +76,25 @@ int ar_process_spawn_fd(int executable_fd,
     return os_process_spawn_fd(executable_fd, argv, envp, flags);
 }
 
+int ar_process_spawn_isolated(const char *path,
+                              char *const argv[],
+                              char *const envp[],
+                              const char *working_directory,
+                              unsigned int flags,
+                              int stdout_fd,
+                              int stderr_fd,
+                              const ar_process_isolation_opts_t *isolation) {
+    if (!path) return -EINVAL;
+    if (isolation != NULL) {
+        if (isolation->struct_version != AR_PROCESS_ISOLATION_ABI_VERSION ||
+            isolation->struct_size != sizeof(*isolation)) {
+            return -EINVAL;
+        }
+    }
+    return os_process_spawn_isolated(path, argv, envp, working_directory, flags,
+                                     stdout_fd, stderr_fd, isolation);
+}
+
 int ar_process_run_callback(int (*callback)(void *), void *arg) {
     if (!callback) return -EINVAL;
     return os_process_run_callback(callback, arg);

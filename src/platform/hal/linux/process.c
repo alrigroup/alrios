@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <sys/prctl.h>
@@ -23,7 +24,7 @@ typedef struct {
     int capacity;
 } process_group_t;
 
-static void child_fail(int error_fd, int error_code) {
+static void child_fail_exit(int error_fd, int error_code, int exit_code) {
     int saved_errno = error_code;
     ssize_t written;
 
@@ -31,7 +32,11 @@ static void child_fail(int error_fd, int error_code) {
         written = write(error_fd, &saved_errno, sizeof(saved_errno));
     } while (written < 0 && errno == EINTR);
     (void)written;
-    _exit(127);
+    _exit(exit_code);
+}
+
+static void child_fail(int error_fd, int error_code) {
+    child_fail_exit(error_fd, error_code, 127);
 }
 
 static int await_exec_result(pid_t pid, int error_fd) {
@@ -55,6 +60,48 @@ static int await_exec_result(pid_t pid, int error_fd) {
     return (count < 0) ? -errno : -EIO;
 }
 
+static int is_valid_ugid_value(unsigned long val, int allow_zero) {
+    uid_t u = (uid_t)val;
+    gid_t g = (gid_t)val;
+    if (!allow_zero && val == 0UL) {
+        return 0;
+    }
+    if ((unsigned long)u != val || (unsigned long)g != val) {
+        return 0;
+    }
+    if (u == (uid_t)-1 || g == (gid_t)-1) {
+        return 0;
+    }
+    return 1;
+}
+
+static int drop_privileges_strict(unsigned long uid, unsigned long gid) {
+    uid_t target_uid = (uid_t)uid;
+    gid_t target_gid = (gid_t)gid;
+
+    if (uid == 0UL || gid == 0UL ||
+        (unsigned long)target_uid != uid || (unsigned long)target_gid != gid ||
+        target_uid == (uid_t)-1 || target_gid == (gid_t)-1) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (setgroups(0, NULL) != 0) {
+        return -1;
+    }
+    if (setresgid(target_gid, target_gid, target_gid) != 0) {
+        return -1;
+    }
+    if (setresuid(target_uid, target_uid, target_uid) != 0) {
+        return -1;
+    }
+    if (getuid() != target_uid || geteuid() != target_uid ||
+        getgid() != target_gid || getegid() != target_gid) {
+        errno = EPERM;
+        return -1;
+    }
+    return 0;
+}
+
 static int spawn_common(const char *path,
                         int executable_fd,
                         char *const argv[],
@@ -64,13 +111,24 @@ static int spawn_common(const char *path,
                         unsigned long uid,
                         unsigned long gid,
                         int stdout_fd,
-                        int stderr_fd) {
+                        int stderr_fd,
+                        const ar_process_isolation_opts_t *isolation) {
     int error_pipe[2];
     pid_t pid;
 
     if ((path == NULL && executable_fd < 0) ||
         (path != NULL && executable_fd >= 0)) {
         return -EINVAL;
+    }
+    if (isolation != NULL && isolation->drop_privileges_if_root) {
+        if (!is_valid_ugid_value(isolation->uid, 0) ||
+            !is_valid_ugid_value(isolation->gid, 0)) {
+            return -EINVAL;
+        }
+    } else if (uid > 0UL || gid > 0UL) {
+        if (!is_valid_ugid_value(uid, 1) || !is_valid_ugid_value(gid, 1)) {
+            return -EINVAL;
+        }
     }
     if (pipe2(error_pipe, O_CLOEXEC) != 0) {
         return -errno;
@@ -92,18 +150,36 @@ static int spawn_common(const char *path,
         if ((flags & AR_PROCESS_FLAG_DETACHED) != 0U && setsid() < 0) {
             child_fail(error_pipe[1], errno);
         }
-        if ((flags & AR_PROCESS_FLAG_NO_NEW_PRIVS) != 0U &&
-            prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
-            child_fail(error_pipe[1], errno);
-        }
         if (working_directory != NULL && chdir(working_directory) != 0) {
             child_fail(error_pipe[1], errno);
         }
-        if (gid > 0UL && setgid((gid_t)gid) != 0) {
-            child_fail(error_pipe[1], errno);
+        if (isolation != NULL && isolation->drop_privileges_if_root) {
+            if (geteuid() == 0) {
+                if (drop_privileges_strict(isolation->uid, isolation->gid) != 0) {
+                    child_fail_exit(error_pipe[1], errno, 126);
+                }
+            }
+        } else if (uid > 0UL || gid > 0UL) {
+            if (geteuid() == 0) {
+                if (drop_privileges_strict(uid, gid) != 0) {
+                    child_fail_exit(error_pipe[1], errno, 126);
+                }
+            } else {
+                if (gid > 0UL && setgid((gid_t)gid) != 0) {
+                    child_fail_exit(error_pipe[1], errno, 126);
+                }
+                if (uid > 0UL && setuid((uid_t)uid) != 0) {
+                    child_fail_exit(error_pipe[1], errno, 126);
+                }
+            }
         }
-        if (uid > 0UL && setuid((uid_t)uid) != 0) {
-            child_fail(error_pipe[1], errno);
+        if (((flags & AR_PROCESS_FLAG_NO_DUMPABLE) != 0U || isolation != NULL) &&
+            prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+            child_fail_exit(error_pipe[1], errno, 126);
+        }
+        if (((flags & AR_PROCESS_FLAG_NO_NEW_PRIVS) != 0U || isolation != NULL) &&
+            prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+            child_fail_exit(error_pipe[1], errno, 126);
         }
         if (stdout_fd >= 0) {
             if (dup2(stdout_fd, STDOUT_FILENO) < 0) {
@@ -139,6 +215,29 @@ static int spawn_common(const char *path,
             }
         }
 
+        if (isolation != NULL) {
+            if (isolation->landlock_rx_count > 0U ||
+                isolation->landlock_rw_count > 0U ||
+                isolation->require_landlock) {
+                int lrc = ar_fs_restrict_app(isolation->landlock_rx_roots,
+                                             isolation->landlock_rx_count,
+                                             isolation->landlock_rw_roots,
+                                             isolation->landlock_rw_count,
+                                             isolation->require_landlock);
+                if (lrc != 0) {
+                    child_fail_exit(error_pipe[1], -lrc, 126);
+                }
+            }
+            if (isolation->enable_seccomp) {
+                if (isolation->apply_seccomp_fn == NULL) {
+                    child_fail_exit(error_pipe[1], EINVAL, 126);
+                }
+                if (isolation->apply_seccomp_fn() != 0) {
+                    child_fail_exit(error_pipe[1], EPERM, 126);
+                }
+            }
+        }
+
         if ((flags & AR_PROCESS_FLAG_RAW_FD) != 0U) {
             char *default_argv[] = {(char *)"alrios_process", NULL};
             char *default_envp[] = {NULL};
@@ -168,7 +267,7 @@ int os_process_spawn(const char *path,
                      const char *working_directory,
                      unsigned int flags) {
     return spawn_common(path, -1, argv, envp, working_directory,
-                        flags & ~AR_PROCESS_FLAG_RAW_FD, 0UL, 0UL, -1, -1);
+                        flags & ~AR_PROCESS_FLAG_RAW_FD, 0UL, 0UL, -1, -1, NULL);
 }
 
 int os_process_spawn_redirect(const char *path,
@@ -180,7 +279,7 @@ int os_process_spawn_redirect(const char *path,
                              int stderr_fd) {
     return spawn_common(path, -1, argv, envp, working_directory,
                         flags & ~AR_PROCESS_FLAG_RAW_FD, 0UL, 0UL,
-                        stdout_fd, stderr_fd);
+                        stdout_fd, stderr_fd, NULL);
 }
 
 int os_process_spawn_as(const char *path,
@@ -191,7 +290,7 @@ int os_process_spawn_as(const char *path,
                         unsigned long uid,
                         unsigned long gid) {
     return spawn_common(path, -1, argv, envp, working_directory,
-                        flags & ~AR_PROCESS_FLAG_RAW_FD, uid, gid, -1, -1);
+                        flags & ~AR_PROCESS_FLAG_RAW_FD, uid, gid, -1, -1, NULL);
 }
 
 int os_process_spawn_fd(int executable_fd,
@@ -199,7 +298,20 @@ int os_process_spawn_fd(int executable_fd,
                         char *const envp[],
                         unsigned int flags) {
     return spawn_common(NULL, executable_fd, argv, envp, NULL,
-                        flags | AR_PROCESS_FLAG_RAW_FD, 0UL, 0UL, -1, -1);
+                        flags | AR_PROCESS_FLAG_RAW_FD, 0UL, 0UL, -1, -1, NULL);
+}
+
+int os_process_spawn_isolated(const char *path,
+                              char *const argv[],
+                              char *const envp[],
+                              const char *working_directory,
+                              unsigned int flags,
+                              int stdout_fd,
+                              int stderr_fd,
+                              const ar_process_isolation_opts_t *isolation) {
+    return spawn_common(path, -1, argv, envp, working_directory,
+                        flags & ~AR_PROCESS_FLAG_RAW_FD, 0UL, 0UL,
+                        stdout_fd, stderr_fd, isolation);
 }
 
 int os_process_run_callback(int (*callback)(void *), void *arg) {
