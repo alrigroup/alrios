@@ -200,6 +200,18 @@ int os_process_spawn_redirect(const char *path,
     return spawn_win_internal(path, argv, envp, working_directory, flags, stdout_fd, stderr_fd);
 }
 
+int os_process_spawn_isolated(const char *path,
+                              char *const argv[],
+                              char *const envp[],
+                              const char *working_directory,
+                              unsigned int flags,
+                              int stdout_fd,
+                              int stderr_fd,
+                              const ar_process_isolation_opts_t *isolation) {
+    (void)isolation;
+    return spawn_win_internal(path, argv, envp, working_directory, flags, stdout_fd, stderr_fd);
+}
+
 int os_process_spawn_as(const char *path,
                         char *const argv[],
                         char *const envp[],

@@ -59,7 +59,7 @@ target_include_directories(arhal
     PUBLIC "${ALRIOS_HAL_INCLUDE_DIR}"
     PRIVATE platform/hal
 )
-target_link_libraries(arhal PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(arhal PUBLIC arhal_isolation OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
     target_link_libraries(arhal PUBLIC ws2_32)
 endif()
@@ -323,6 +323,9 @@ target_link_libraries(arsupervisor PUBLIC
     arkernel arlog ararchive armanifest arsupervisor_policy arguest_router ardeploy
     OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS}
 )
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(arsupervisor PUBLIC arsandbox_linux)
+endif()
 
 add_library(arcore_runtime STATIC platform/core/loader.c)
 alrios_pic(arcore_runtime)

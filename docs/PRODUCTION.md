@@ -76,6 +76,23 @@ sudo sysctl -w fs.file-max=2097152
 # * hard nofile 65536
 ```
 
+### `/proc` Process Visibility Isolation (`hidepid=2`)
+
+To prevent isolated application UIDs (`61000–65000`) from inspecting `/proc/<pid>` entries of other applications or core services, mount `/proc` with `hidepid=2,gid=alrios_monitor`:
+
+```bash
+# 1. Create monitoring group for authorized supervisor/audit tools
+sudo groupadd --system alrios_monitor
+sudo usermod -aG alrios_monitor alrios
+
+# 2. Remount /proc immediately and persist in /etc/fstab
+sudo mount -o remount,hidepid=2,gid=alrios_monitor /proc
+# /etc/fstab entry:
+# proc  /proc  proc  defaults,hidepid=2,gid=alrios_monitor  0  0
+```
+
+You can verify at runtime using `alrios_sandbox_verify_proc_hidepid()` (returns `1` when `/proc` is mounted with `hidepid=2`/`hidepid=invisible`).
+
 ---
 
 *Engineered by ALRI Development. Governed by ALRI GROUP © 2026 — All rights reserved.*

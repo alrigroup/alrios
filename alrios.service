@@ -7,6 +7,8 @@ Wants=network-online.target
 Type=simple
 User=alrios
 Group=alrios
+SupplementaryGroups=alrios_monitor
+# Note: Production hosts should mount /proc with hidepid=2,gid=alrios_monitor
 WorkingDirectory=/opt/alrios/arcore
 ExecStart=/opt/alrios/arcore/arcore
 ExecStop=/opt/alrios/alrios power off

@@ -26,6 +26,7 @@
 #include <linux/seccomp.h>
 #include <stddef.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -80,8 +81,10 @@ static int landlock_restrict_self_wrap(int ruleset_fd, uint32_t flags) {
 
 static int add_landlock_path_rule(int ruleset_fd, const char *path, uint64_t rights) {
     struct landlock_path_beneath_attr rule;
+    struct stat st;
     int fd;
     int saved_errno;
+    uint64_t effective_rights = rights;
 
     if (!path || path[0] == '\0') {
         return 0;
@@ -92,7 +95,19 @@ static int add_landlock_path_rule(int ruleset_fd, const char *path, uint64_t rig
         return -errno;
     }
 
-    rule.allowed_access = rights;
+    if (fstat(fd, &st) != 0) {
+        saved_errno = errno;
+        (void)close(fd);
+        return -saved_errno;
+    }
+
+    if (!S_ISDIR(st.st_mode)) {
+        effective_rights &= (LANDLOCK_ACCESS_FS_EXECUTE |
+                             LANDLOCK_ACCESS_FS_WRITE_FILE |
+                             LANDLOCK_ACCESS_FS_READ_FILE);
+    }
+
+    rule.allowed_access = effective_rights;
     rule.parent_fd = fd;
 
     if (landlock_add_rule_wrap(ruleset_fd, LANDLOCK_RULE_PATH_BENEATH, &rule, 0) != 0) {
@@ -248,5 +263,93 @@ int ar_fs_restrict_to_paths(const char *const *read_roots,
     (void)write_roots;
     (void)write_count;
     return -ENOTSUP;
+#endif
+}
+
+int ar_fs_restrict_app(const char *const *rx_roots,
+                       size_t rx_count,
+                       const char *const *rw_noexec_roots,
+                       size_t rw_count,
+                       int fail_if_unsupported) {
+#if defined(__linux__)
+    const uint64_t rx_rights = LANDLOCK_ACCESS_FS_READ_FILE |
+                               LANDLOCK_ACCESS_FS_READ_DIR |
+                               LANDLOCK_ACCESS_FS_EXECUTE;
+    const uint64_t rw_noexec_rights = LANDLOCK_ACCESS_FS_READ_FILE |
+                                      LANDLOCK_ACCESS_FS_READ_DIR |
+                                      LANDLOCK_ACCESS_FS_WRITE_FILE |
+                                      LANDLOCK_ACCESS_FS_REMOVE_DIR |
+                                      LANDLOCK_ACCESS_FS_REMOVE_FILE |
+                                      LANDLOCK_ACCESS_FS_MAKE_CHAR |
+                                      LANDLOCK_ACCESS_FS_MAKE_DIR |
+                                      LANDLOCK_ACCESS_FS_MAKE_REG |
+                                      LANDLOCK_ACCESS_FS_MAKE_SOCK |
+                                      LANDLOCK_ACCESS_FS_MAKE_FIFO |
+                                      LANDLOCK_ACCESS_FS_MAKE_BLOCK |
+                                      LANDLOCK_ACCESS_FS_MAKE_SYM;
+    struct landlock_ruleset_attr ruleset;
+    int abi;
+    int ruleset_fd;
+    int rc;
+    int saved_errno;
+
+    if ((rx_count > 0U && !rx_roots) || (rw_count > 0U && !rw_noexec_roots)) {
+        return -EINVAL;
+    }
+
+    abi = landlock_create_ruleset_wrap(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
+    if (abi < 1) {
+        saved_errno = errno;
+        if (!fail_if_unsupported && (saved_errno == ENOSYS || saved_errno == EOPNOTSUPP)) {
+            return 0;
+        }
+        return -ENOTSUP;
+    }
+
+    memset(&ruleset, 0, sizeof(ruleset));
+    ruleset.handled_access_fs = rx_rights | rw_noexec_rights;
+    ruleset_fd = landlock_create_ruleset_wrap(&ruleset, sizeof(ruleset), 0);
+    if (ruleset_fd < 0) {
+        return -errno;
+    }
+
+    for (size_t i = 0; i < rx_count; i++) {
+        rc = add_landlock_path_rule(ruleset_fd, rx_roots[i], rx_rights);
+        if (rc != 0) {
+            (void)close(ruleset_fd);
+            return rc;
+        }
+    }
+
+    for (size_t i = 0; i < rw_count; i++) {
+        rc = add_landlock_path_rule(ruleset_fd, rw_noexec_roots[i], rw_noexec_rights);
+        if (rc != 0) {
+            (void)close(ruleset_fd);
+            return rc;
+        }
+    }
+
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+        saved_errno = errno;
+        (void)close(ruleset_fd);
+        return -saved_errno;
+    }
+
+    if (landlock_restrict_self_wrap(ruleset_fd, 0) != 0) {
+        saved_errno = errno;
+        (void)close(ruleset_fd);
+        return -saved_errno;
+    }
+
+    if (close(ruleset_fd) != 0) {
+        return -errno;
+    }
+    return 0;
+#else
+    (void)rx_roots;
+    (void)rx_count;
+    (void)rw_noexec_roots;
+    (void)rw_count;
+    return fail_if_unsupported ? -ENOTSUP : 0;
 #endif
 }
