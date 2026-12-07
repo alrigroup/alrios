@@ -19,6 +19,8 @@
 #define AR_FILE_PATH_MAX       256
 #define AR_MAX_REQUIRES        8
 #define AR_REQUIRE_MAX         64
+#define AR_MAX_NET_RULES       32
+#define AR_NET_HOST_MAX        256
 #define AR_PLATFORM_RAW_MAX    1024
 
 /* Build pipeline */
@@ -48,6 +50,17 @@ typedef struct {
     char name[AR_SERVICE_NAME_MAX];
     char entry[AR_ENTRY_MAX];
 } ar_service_def_t;
+
+typedef enum {
+    AR_NET_RULE_OUTBOUND = 1,
+    AR_NET_RULE_LISTEN   = 2
+} ar_net_rule_kind_t;
+
+typedef struct {
+    ar_net_rule_kind_t kind;
+    char               host[AR_NET_HOST_MAX];
+    unsigned short     port;
+} ar_net_rule_t;
 
 /* Um passo de build: { "name": "spa", "cmd": "node rebuild.mjs", "cwd": "web/" } */
 typedef struct {
@@ -91,6 +104,8 @@ typedef struct {
     int  is_runtime;                       /* 1 if this is a runtime package */
     int  requires_count;
     char requires[AR_MAX_REQUIRES][AR_REQUIRE_MAX];
+    int  net_rule_count;
+    ar_net_rule_t net_rules[AR_MAX_NET_RULES];
     char platforms_raw[AR_PLATFORM_RAW_MAX]; /* raw JSON of platforms object */
 
     /* Build pipeline (substitui build_command[512]) */
