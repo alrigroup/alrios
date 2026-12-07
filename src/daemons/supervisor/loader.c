@@ -407,12 +407,21 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
         char *argv[2];
         argv[0] = libpath;
         argv[1] = NULL;
+        char **app_envp = NULL;
+        size_t app_envp_count = 0;
+        if (ar_supervisor_prepare_app_envp(ctx, m, &app_envp, &app_envp_count) != 0) {
+            if (a) { a->pid = 0; a->state = APP_CRASHED; }
+            ar_log_app_event(ctx, m->name, 0, "Vault secret injection failed (fail-closed)");
+            alri_printf("    " RED "x" RST " Vault rejected " BLD "%s" RST "\n", m->name);
+            return;
+        }
         int stdout_fd = -1, stderr_fd = -1;
         ar_ensure_app_log_files(ctx, m->name, &stdout_fd, &stderr_fd);
-        int pid = ar_process_spawn_redirect(libpath, argv, NULL, app_dir,
+        int pid = ar_process_spawn_redirect(libpath, argv, app_envp, app_dir,
                                             AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
                                             AR_PROCESS_FLAG_NEW_GROUP,
                                             stdout_fd, stderr_fd);
+        ar_supervisor_free_app_envp(app_envp, app_envp_count);
 #ifdef _WIN32
         if (stdout_fd >= 0) _close(stdout_fd);
         if (stderr_fd >= 0) _close(stderr_fd);
@@ -507,13 +516,23 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
     argv[ai++] = script_path;
     argv[ai] = NULL;
 
+    char **app_envp = NULL;
+    size_t app_envp_count = 0;
+    if (ar_supervisor_prepare_app_envp(ctx, m, &app_envp, &app_envp_count) != 0) {
+        if (a) { a->pid = 0; a->state = APP_CRASHED; }
+        ar_log_app_event(ctx, m->name, 0, "Vault secret injection failed (fail-closed)");
+        alri_printf("    " RED "x" RST " Vault rejected " BLD "%s" RST "\n", m->name);
+        return;
+    }
+
     int stdout_fd = -1, stderr_fd = -1;
     ar_ensure_app_log_files(ctx, m->name, &stdout_fd, &stderr_fd);
-    int pid = ar_process_spawn_redirect(rt_path, argv, NULL, app_dir,
+    int pid = ar_process_spawn_redirect(rt_path, argv, app_envp, app_dir,
                                         AR_PROCESS_FLAG_SEARCH_PATH |
                                         AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
                                         AR_PROCESS_FLAG_NEW_GROUP,
                                         stdout_fd, stderr_fd);
+    ar_supervisor_free_app_envp(app_envp, app_envp_count);
 #ifdef _WIN32
     if (stdout_fd >= 0) _close(stdout_fd);
     if (stderr_fd >= 0) _close(stderr_fd);
@@ -626,6 +645,51 @@ static int parse_extracted_manifest(const char *app_dir, ar_app_manifest_t *m) {
 #endif
 
     return -1;
+}
+
+int ar_supervisor_prepare_app_envp(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    char ***out_envp,
+    size_t *out_count) {
+    if (!m || !out_envp || !out_count) {
+        return -1;
+    }
+    *out_envp = NULL;
+    *out_count = 0;
+
+    if (m->secret_count <= 0) {
+        return 0;
+    }
+
+    if (!ctx || !ctx->vault_configured || !ctx->vault_store) {
+        return -1; /* Fail-closed: app declares secrets but vault is unconfigured */
+    }
+
+    const char *auth_keys[AR_MAX_SECRETS];
+    int count = m->secret_count;
+    if (count > AR_MAX_SECRETS) {
+        return -1;
+    }
+    for (int i = 0; i < count; i++) {
+        auth_keys[i] = m->secrets[i];
+    }
+
+    return alrios_vault_inject_envp_for_app(
+        ctx->vault_store,
+        ctx->vault_master_key,
+        ctx->vault_master_key_len,
+        m->name,
+        auth_keys,
+        (size_t)count,
+        out_envp,
+        out_count);
+}
+
+void ar_supervisor_free_app_envp(char **envp, size_t count) {
+    if (envp) {
+        alrios_vault_store_free_envp(envp, count);
+    }
 }
 
 static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {

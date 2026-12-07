@@ -202,6 +202,27 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (out->requires_count >= AR_MAX_REQUIRES) break;
             }
         }
+        else if (strcmp(key, "secrets") == 0) {
+            p = skip_ws(p);
+            if (!p || *p != '[') return -1;
+            p++;
+            while (*p) {
+                p = skip_ws(p);
+                if (!p) return -1;
+                if (*p == ']') { p++; break; }
+                if (*p == ',') { p++; continue; }
+                if (out->secret_count >= AR_MAX_SECRETS) {
+                    p = skip_value(p);
+                    if (!p) return -1;
+                    continue;
+                }
+                char *sec = out->secrets[out->secret_count];
+                p = parse_string(p, sec, AR_SECRET_KEY_MAX);
+                if (!p) return -1;
+                if (sec[0])
+                    out->secret_count++;
+            }
+        }
         else if (strcmp(key, "platforms") == 0) {
             p = skip_ws(p);
             if (!p) return -1;
