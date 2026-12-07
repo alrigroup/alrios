@@ -696,6 +696,9 @@ static void handle_app_termination(ar_supervisor_context_t *ctx, loader_app_t *a
 }
 
 #ifdef __linux__
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
 static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
                                       const ar_app_manifest_t *m,
                                       const char *app_dir,
