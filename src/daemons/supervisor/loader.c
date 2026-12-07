@@ -603,24 +603,185 @@ static void ar_log_app_event(ar_supervisor_context_t *ctx, const char *app_name,
     }
 }
 
-static void spawn_survive_check(loader_app_t *a) {
+static void close_app_pipes(loader_app_t *a) {
+    if (!a) return;
+#ifdef _WIN32
+    if (a->stdout_pipe_fd >= 0) { _close(a->stdout_pipe_fd); a->stdout_pipe_fd = -1; }
+    if (a->stderr_pipe_fd >= 0) { _close(a->stderr_pipe_fd); a->stderr_pipe_fd = -1; }
+    if (a->stdout_log_fd >= 0) { _close(a->stdout_log_fd); a->stdout_log_fd = -1; }
+    if (a->stderr_log_fd >= 0) { _close(a->stderr_log_fd); a->stderr_log_fd = -1; }
+#else
+    if (a->stdout_pipe_fd >= 0) { close(a->stdout_pipe_fd); a->stdout_pipe_fd = -1; }
+    if (a->stderr_pipe_fd >= 0) { close(a->stderr_pipe_fd); a->stderr_pipe_fd = -1; }
+    if (a->stdout_log_fd >= 0) { close(a->stdout_log_fd); a->stdout_log_fd = -1; }
+    if (a->stderr_log_fd >= 0) { close(a->stderr_log_fd); a->stderr_log_fd = -1; }
+#endif
+}
+
+static void drain_app_pipes(loader_app_t *a) {
+    if (!a) return;
+    if (a->stdout_pipe_fd >= 0) {
+        if (ar_ringbuf_drain_fd(&a->ringbuf, a->stdout_pipe_fd, a->stdout_log_fd) == 0) {
+#ifdef _WIN32
+            _close(a->stdout_pipe_fd);
+#else
+            close(a->stdout_pipe_fd);
+#endif
+            a->stdout_pipe_fd = -1;
+        }
+    }
+    if (a->stderr_pipe_fd >= 0) {
+        if (ar_ringbuf_drain_fd(&a->ringbuf, a->stderr_pipe_fd, a->stderr_log_fd) == 0) {
+#ifdef _WIN32
+            _close(a->stderr_pipe_fd);
+#else
+            close(a->stderr_pipe_fd);
+#endif
+            a->stderr_pipe_fd = -1;
+        }
+    }
+}
+
+static int open_nonblock_pipe(int pipe_fds[2]) {
+#ifdef _WIN32
+    (void)pipe_fds;
+    return -1;
+#else
+    if (pipe2(pipe_fds, O_CLOEXEC) != 0) return -1;
+    int fl = fcntl(pipe_fds[0], F_GETFL, 0);
+    if (fl < 0 || fcntl(pipe_fds[0], F_SETFL, fl | O_NONBLOCK) != 0) {
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        return -1;
+    }
+    return 0;
+#endif
+}
+
+static void handle_app_termination(ar_supervisor_context_t *ctx, loader_app_t *a, int code) {
+    if (!a) return;
+    drain_app_pipes(a);
+    close_app_pipes(a);
+    int dead_pid = a->pid;
+    a->pid = 0;
+
+    if (code == 0) {
+        a->last_exit_code = 0;
+        a->last_signal = 0;
+        a->state = APP_STOPPED;
+        return;
+    }
+
+    int exit_code = (code > 0) ? code : 0;
+    int term_signal = (code < 0) ? -code : 0;
+    a->last_exit_code = exit_code;
+    a->last_signal = term_signal;
+    a->state = APP_CRASHED;
+
+    char crash_dir[1024];
+    if (ar_crash_resolve_log_dir(ctx ? ctx->crash_log_dir : NULL,
+                                 ctx ? ctx->base_dir : NULL,
+                                 crash_dir, sizeof(crash_dir)) == 0) {
+        (void)ar_crash_write_log(crash_dir, a->name, dead_pid,
+                                 exit_code, term_signal, &a->ringbuf);
+    }
+
+    uint64_t now_ms = ar_time_ms();
+    (void)ar_watchdog_record_crash(&a->watchdog,
+                                   ctx ? &ctx->watchdog_cfg : NULL,
+                                   now_ms);
+}
+
+static void spawn_survive_check(ar_supervisor_context_t *ctx, loader_app_t *a) {
     if (!a || a->state != APP_RUNNING || a->pid <= 0) return;
     for (int i = 0; i < 6; i++) {
+        drain_app_pipes(a);
         int code = 0;
         if (ar_process_wait_status(a->pid, &code) != 0) {
             int pid = a->pid;
-            a->pid = 0;
-            a->state = APP_CRASHED;
+            handle_app_termination(ctx, a, code);
             if (code < 0)
                 alri_printf("    " RED "x" RST " " BLD "%s" RST " died right after start (pid %d, signal %d)\n",
                             a->name, pid, -code);
-            else
+            else if (code > 0)
                 alri_printf("    " RED "x" RST " " BLD "%s" RST " died right after start (pid %d, exit code %d)\n",
                             a->name, pid, code);
             return;
         }
         ar_sleep_ms(50);
     }
+}
+
+static int spawn_with_pipes(ar_supervisor_context_t *ctx,
+                            const char *app_name,
+                            loader_app_t *a,
+                            const char *exe_path,
+                            char *const argv[],
+                            const char *app_dir,
+                            unsigned int flags) {
+    if (a) {
+        close_app_pipes(a);
+        ar_ringbuf_reset(&a->ringbuf);
+    }
+
+    int log_out_fd = -1, log_err_fd = -1;
+    ar_ensure_app_log_files(ctx, app_name, &log_out_fd, &log_err_fd);
+
+    int out_pipe[2] = {-1, -1};
+    int err_pipe[2] = {-1, -1};
+    int have_out_pipe = (open_nonblock_pipe(out_pipe) == 0);
+    int have_err_pipe = (open_nonblock_pipe(err_pipe) == 0);
+
+    int child_stdout = have_out_pipe ? out_pipe[1] : log_out_fd;
+    int child_stderr = have_err_pipe ? err_pipe[1] : log_err_fd;
+
+    int pid = ar_process_spawn_redirect(exe_path, argv, NULL, app_dir,
+                                        flags, child_stdout, child_stderr);
+
+#ifdef _WIN32
+    if (have_out_pipe) { _close(out_pipe[1]); out_pipe[1] = -1; }
+    if (have_err_pipe) { _close(err_pipe[1]); err_pipe[1] = -1; }
+#else
+    if (have_out_pipe) { close(out_pipe[1]); out_pipe[1] = -1; }
+    if (have_err_pipe) { close(err_pipe[1]); err_pipe[1] = -1; }
+#endif
+
+    if (pid > 0 && a != NULL) {
+        if (have_out_pipe) {
+            a->stdout_pipe_fd = out_pipe[0];
+            a->stdout_log_fd = log_out_fd;
+        } else {
+#ifdef _WIN32
+            if (log_out_fd >= 0) _close(log_out_fd);
+#else
+            if (log_out_fd >= 0) close(log_out_fd);
+#endif
+        }
+        if (have_err_pipe) {
+            a->stderr_pipe_fd = err_pipe[0];
+            a->stderr_log_fd = log_err_fd;
+        } else {
+#ifdef _WIN32
+            if (log_err_fd >= 0) _close(log_err_fd);
+#else
+            if (log_err_fd >= 0) close(log_err_fd);
+#endif
+        }
+    } else {
+#ifdef _WIN32
+        if (have_out_pipe) _close(out_pipe[0]);
+        if (have_err_pipe) _close(err_pipe[0]);
+        if (log_out_fd >= 0) _close(log_out_fd);
+        if (log_err_fd >= 0) _close(log_err_fd);
+#else
+        if (have_out_pipe) close(out_pipe[0]);
+        if (have_err_pipe) close(err_pipe[0]);
+        if (log_out_fd >= 0) close(log_out_fd);
+        if (log_err_fd >= 0) close(log_err_fd);
+#endif
+    }
+
+    return pid;
 }
 
 static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m, const char *app_dir, loader_app_t *a) {
@@ -668,19 +829,9 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
         char *argv[2];
         argv[0] = libpath;
         argv[1] = NULL;
-        int stdout_fd = -1, stderr_fd = -1;
-        ar_ensure_app_log_files(ctx, m->name, &stdout_fd, &stderr_fd);
-        int pid = ar_process_spawn_redirect(libpath, argv, NULL, app_dir,
-                                            AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
-                                            AR_PROCESS_FLAG_NEW_GROUP,
-                                            stdout_fd, stderr_fd);
-#ifdef _WIN32
-        if (stdout_fd >= 0) _close(stdout_fd);
-        if (stderr_fd >= 0) _close(stderr_fd);
-#else
-        if (stdout_fd >= 0) close(stdout_fd);
-        if (stderr_fd >= 0) close(stderr_fd);
-#endif
+        int pid = spawn_with_pipes(ctx, m->name, a, libpath, argv, app_dir,
+                                   AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
+                                   AR_PROCESS_FLAG_NEW_GROUP);
         if (pid > 0) {
             ar_log_app_event(ctx, m->name, pid, "Process spawned and running");
             void *pg = ctx ? ctx->proc_group : NULL;
@@ -688,7 +839,7 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
                 (void)ar_process_signal(pid, AR_PROCESS_SIGNAL_KILL, 1);
                 (void)ar_process_signal(pid, AR_PROCESS_SIGNAL_KILL, 0);
                 (void)ar_process_wait(pid);
-                if (a) { a->pid = 0; a->state = APP_CRASHED; }
+                if (a) { close_app_pipes(a); a->pid = 0; a->state = APP_CRASHED; }
                 ar_log_app_event(ctx, m->name, pid, "Failed to track process in group");
                 alri_printf("    " RED "x" RST " Failed to track " BLD "%s" RST " process\n", m->name);
                 return;
@@ -696,7 +847,7 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
             if (a) { a->pid = pid; a->state = APP_RUNNING; }
             alri_printf("    " GRN "✓" RST " " BLD "%s" RST " started (" DIM "pid %d" RST " " DIM "%s" RST ")\n",
                         m->name, pid, libpath);
-            spawn_survive_check(a);
+            spawn_survive_check(ctx, a);
         } else {
             ar_log_app_event(ctx, m->name, 0, "Failed to spawn process");
             if (a) { a->pid = 0; a->state = APP_CRASHED; }
@@ -768,20 +919,10 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
     argv[ai++] = script_path;
     argv[ai] = NULL;
 
-    int stdout_fd = -1, stderr_fd = -1;
-    ar_ensure_app_log_files(ctx, m->name, &stdout_fd, &stderr_fd);
-    int pid = ar_process_spawn_redirect(rt_path, argv, NULL, app_dir,
-                                        AR_PROCESS_FLAG_SEARCH_PATH |
-                                        AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
-                                        AR_PROCESS_FLAG_NEW_GROUP,
-                                        stdout_fd, stderr_fd);
-#ifdef _WIN32
-    if (stdout_fd >= 0) _close(stdout_fd);
-    if (stderr_fd >= 0) _close(stderr_fd);
-#else
-    if (stdout_fd >= 0) close(stdout_fd);
-    if (stderr_fd >= 0) close(stderr_fd);
-#endif
+    int pid = spawn_with_pipes(ctx, m->name, a, rt_path, argv, app_dir,
+                               AR_PROCESS_FLAG_SEARCH_PATH |
+                               AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
+                               AR_PROCESS_FLAG_NEW_GROUP);
     if (pid > 0) {
         ar_log_app_event(ctx, m->name, pid, "Script/Runtime process spawned and running");
         void *pg = ctx ? ctx->proc_group : NULL;
@@ -789,14 +930,14 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
             (void)ar_process_signal(pid, AR_PROCESS_SIGNAL_KILL, 1);
             (void)ar_process_signal(pid, AR_PROCESS_SIGNAL_KILL, 0);
             (void)ar_process_wait(pid);
-            if (a) { a->pid = 0; a->state = APP_CRASHED; }
+            if (a) { close_app_pipes(a); a->pid = 0; a->state = APP_CRASHED; }
             ar_log_app_event(ctx, m->name, pid, "Failed to track process in group");
             alri_printf("    " RED "x" RST " Failed to track " BLD "%s" RST " process\n", m->name);
             return;
         }
         if (a) { a->pid = pid; a->state = APP_RUNNING; }
         alri_printf("    " GRN "✓" RST " " BLD "%s" RST " started (" DIM "pid %d" RST ")\n", m->name, (int)pid);
-        spawn_survive_check(a);
+        spawn_survive_check(ctx, a);
     } else {
         ar_log_app_event(ctx, m->name, 0, "Failed to spawn script/runtime process");
         if (a) { a->pid = 0; a->state = APP_CRASHED; }
@@ -1509,6 +1650,12 @@ loader_app_t *ar_supervisor_register_app(
     snprintf(a->package_path, sizeof(a->package_path), "%s", package_path);
     a->m = *m;
     a->state = APP_STOPPED;
+    a->stdout_pipe_fd = -1;
+    a->stderr_pipe_fd = -1;
+    a->stdout_log_fd = -1;
+    a->stderr_log_fd = -1;
+    ar_ringbuf_init(&a->ringbuf);
+    ar_watchdog_init(&a->watchdog, &ctx->watchdog_cfg);
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
     return a;
 }
@@ -1558,6 +1705,8 @@ int ar_supervisor_start_app(ar_supervisor_context_t *ctx, const char *name) {
     if (ctx->app_mutex) ar_mutex_lock(ctx->app_mutex);
     a->pid = 0;
     a->state = APP_STOPPED;
+    ar_watchdog_reset(&a->watchdog);
+    ar_ringbuf_reset(&a->ringbuf);
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
     loader_spawn(ctx, a);
     return (a->state == APP_RUNNING) ? 0 : -1;
@@ -1593,6 +1742,9 @@ int ar_supervisor_stop_app(ar_supervisor_context_t *ctx, const char *name) {
         }
     }
     if (ctx->app_mutex) ar_mutex_lock(ctx->app_mutex);
+    drain_app_pipes(a);
+    close_app_pipes(a);
+    ar_watchdog_reset(&a->watchdog);
     a->pid = 0;
     a->state = APP_STOPPED;
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
@@ -1644,15 +1796,25 @@ int ar_supervisor_status_app(ar_supervisor_context_t *ctx, const char *name, cha
 
 void ar_supervisor_reap_apps(ar_supervisor_context_t *ctx) {
     if (!ctx) return;
+    uint64_t now_ms = ar_time_ms();
     if (ctx->app_mutex) ar_mutex_lock(ctx->app_mutex);
     for (int i = 0; i < ctx->app_count; i++) {
         loader_app_t *a = &ctx->apps[i];
         if (a->is_native_service) continue;
         if (a->state == APP_RUNNING && a->pid > 0) {
-            if (ar_process_wait_nohang(a->pid) != 0) {
-                a->state = APP_CRASHED;
-                a->pid = 0;
+            drain_app_pipes(a);
+            int code = 0;
+            if (ar_process_wait_status(a->pid, &code) != 0) {
+                handle_app_termination(ctx, a, code);
             }
+        }
+        if (a->state == APP_CRASHED &&
+            !a->watchdog.circuit_open &&
+            ar_watchdog_should_restart(&a->watchdog, now_ms)) {
+            ar_watchdog_mark_restarted(&a->watchdog);
+            if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
+            loader_spawn(ctx, a);
+            if (ctx->app_mutex) ar_mutex_lock(ctx->app_mutex);
         }
     }
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
@@ -1702,6 +1864,7 @@ void ar_supervisor_stop_all(ar_supervisor_context_t *ctx) {
             ctx->apps[i].pid = 0;
             ctx->apps[i].state = APP_STOPPED;
         }
+        close_app_pipes(&ctx->apps[i]);
     }
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
 }

@@ -12,6 +12,7 @@
 
 #include "alrios/supervisor/policy.h"
 #include "alrios/supervisor/guest_router.h"
+#include "alrios/supervisor/watchdog.h"
 #include "arapp_parser.h"
 
 #include <stddef.h>
@@ -42,6 +43,14 @@ typedef struct loader_app {
     int pid;
     loader_app_state_t state;
     int is_native_service;
+    int stdout_pipe_fd;
+    int stderr_pipe_fd;
+    int stdout_log_fd;
+    int stderr_log_fd;
+    int last_exit_code;
+    int last_signal;
+    ar_log_ringbuf_t ringbuf;
+    ar_watchdog_state_t watchdog;
 } loader_app_t;
 
 typedef enum {
@@ -77,6 +86,8 @@ typedef struct ar_supervisor_config {
     alrios_profile_t profile;
     char trust_dir[1024];
     bool enable_router;
+    char crash_log_dir[1024];
+    ar_watchdog_config_t watchdog;
 } ar_supervisor_config_t;
 
 typedef struct ar_supervisor_context ar_supervisor_context_t;
@@ -122,6 +133,10 @@ struct ar_supervisor_context {
     /* Background worker tracking */
     void *worker_thread;
     volatile int running;
+
+    /* Crash logging and watchdog */
+    char crash_log_dir[1024];
+    ar_watchdog_config_t watchdog_cfg;
 };
 
 /* Explicit Context Lifecycle */
