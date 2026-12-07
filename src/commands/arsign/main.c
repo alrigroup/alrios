@@ -22,6 +22,7 @@ static void print_usage(void) {
     (void)printf("  arsign sign --key <key_file> --in <file> --out <sig_file> [--policy <default|strict>]\n");
     (void)printf("  arsign verify --key <key_file_or_cert> --in <file> --sig <sig_file> [--policy <default|strict>]\n");
     (void)printf("  arsign verify-chain --leaf <leaf.bin> --inter <inter.bin> --root <root.bin> --in <file> --sig <sig_file>\n");
+    (void)printf("  arsign verify-arapp --leaf <leaf.bin> --inter <inter.bin> --root <root.bin> --in <arapp_file>\n");
     (void)printf("  arsign sign-arapp --key <key_file> --in <arapp_file> [--out <output_file>] [--leaf <leaf.bin> --inter <inter.bin> --root <root.bin>]\n");
     (void)printf("  arsign status\n");
 }
@@ -430,10 +431,13 @@ int main(int argc, char **argv) {
             }
         }
 
-        if (!leaf_file || !inter_file || !root_file || !in_file || !sig_file) {
+        if (!leaf_file || !inter_file || !root_file || !in_file) {
             (void)fprintf(stderr, "[ERROR] Missing required arguments for 'verify-chain'\n");
             print_usage();
             return 1;
+        }
+        if (!sig_file) {
+            return arsign_cmd_verify_arapp_chain(argc, argv);
         }
 
         if (read_entire_file(leaf_file, &leaf_data, &leaf_len) != ALRIOS_NOTARY_OK ||
@@ -479,6 +483,10 @@ int main(int argc, char **argv) {
 
         (void)printf("[OK] Certificate chain and notary signature verified successfully\n");
         return 0;
+    }
+
+    if (strcmp(cmd, "verify-arapp") == 0) {
+        return arsign_cmd_verify_arapp_chain(argc, argv);
     }
 
     if (strcmp(cmd, "sign-arapp") == 0) {

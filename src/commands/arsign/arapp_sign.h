@@ -15,6 +15,7 @@ extern "C" {
 #endif
 
 int arsign_cmd_sign_arapp(int argc, char **argv);
+int arsign_cmd_verify_arapp_chain(int argc, char **argv);
 
 #ifdef __cplusplus
 }

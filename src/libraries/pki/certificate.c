@@ -128,9 +128,13 @@ static int valid_subject(const uint8_t *subject, size_t subject_len) {
     }
     for (index = 0U; index < subject_len; ++index) {
         const uint8_t ch = subject[index];
+        int is_interior_space =
+            (ch == (uint8_t)' ') && index > 0U && (index + 1U) < subject_len;
         if (!((ch >= (uint8_t)'a' && ch <= (uint8_t)'z') ||
+              (ch >= (uint8_t)'A' && ch <= (uint8_t)'Z') ||
               (ch >= (uint8_t)'0' && ch <= (uint8_t)'9') ||
-              ch == (uint8_t)'.' || ch == (uint8_t)'-' || ch == (uint8_t)'_')) {
+              ch == (uint8_t)'.' || ch == (uint8_t)'-' || ch == (uint8_t)'_' ||
+              is_interior_space)) {
             return 0;
         }
     }
