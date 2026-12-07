@@ -30,7 +30,7 @@ add_library(arhal_isolation STATIC platform/hal/isolation.c)
 alrios_pic(arhal_isolation)
 target_include_directories(arhal_isolation PUBLIC "${ALRIOS_HAL_INCLUDE_DIR}")
 
-set(ALRIOS_HAL_SOURCES platform/hal/main.c)
+set(ALRIOS_HAL_SOURCES platform/hal/main.c platform/hal/isolation.c)
 if(WIN32)
     list(APPEND ALRIOS_HAL_SOURCES
         platform/hal/windows/file.c
@@ -65,7 +65,7 @@ target_include_directories(arhal
     PUBLIC "${ALRIOS_HAL_INCLUDE_DIR}"
     PRIVATE platform/hal
 )
-target_link_libraries(arhal PUBLIC arhal_isolation OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(arhal PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})
 if(WIN32)
     target_link_libraries(arhal PUBLIC ws2_32)
 endif()
@@ -92,20 +92,26 @@ set_target_properties(arkernel PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/lib"
     LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib"
 )
-add_custom_command(TARGET arkernel POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/lib"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:arkernel>" "${CMAKE_SOURCE_DIR}/arcore/lib/$<TARGET_FILE_NAME:arkernel>"
-)
-add_custom_command(TARGET arkernel POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/include"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/aros_hal.h" "${CMAKE_SOURCE_DIR}/arcore/include/aros_hal.h"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/ar_ipc.h" "${CMAKE_SOURCE_DIR}/arcore/include/ar_ipc.h"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/ar_kernel.h" "${CMAKE_SOURCE_DIR}/arcore/include/ar_kernel.h"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/ar_svc.h" "${CMAKE_SOURCE_DIR}/arcore/include/ar_svc.h"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/libraries/log/log.h" "${CMAKE_SOURCE_DIR}/arcore/include/log.h"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/libraries/manifest/arapp_parser.h" "${CMAKE_SOURCE_DIR}/arcore/include/arapp_parser.h"
-    COMMENT "Installing ALRIOS kernel SDK headers into arcore/include"
-)
+if(NOT ALRIOS_IS_SANITIZER_BUILD)
+    add_custom_command(TARGET arkernel POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/lib"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:arkernel>" "${CMAKE_SOURCE_DIR}/arcore/lib/$<TARGET_FILE_NAME:arkernel>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:arhal>" "${CMAKE_SOURCE_DIR}/arcore/lib/$<TARGET_FILE_NAME:arhal>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:arlog>" "${CMAKE_SOURCE_DIR}/arcore/lib/$<TARGET_FILE_NAME:arlog>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:aripc_v2>" "${CMAKE_SOURCE_DIR}/arcore/lib/$<TARGET_FILE_NAME:aripc_v2>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:arcrypto>" "${CMAKE_SOURCE_DIR}/arcore/lib/$<TARGET_FILE_NAME:arcrypto>"
+    )
+    add_custom_command(TARGET arkernel POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/include"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/aros_hal.h" "${CMAKE_SOURCE_DIR}/arcore/include/aros_hal.h"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/ar_ipc.h" "${CMAKE_SOURCE_DIR}/arcore/include/ar_ipc.h"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/ar_kernel.h" "${CMAKE_SOURCE_DIR}/arcore/include/ar_kernel.h"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ALRIOS_PUBLIC_INCLUDE_DIR}/alrios/platform/ar_svc.h" "${CMAKE_SOURCE_DIR}/arcore/include/ar_svc.h"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/libraries/log/log.h" "${CMAKE_SOURCE_DIR}/arcore/include/log.h"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/libraries/manifest/arapp_parser.h" "${CMAKE_SOURCE_DIR}/arcore/include/arapp_parser.h"
+        COMMENT "Installing ALRIOS kernel SDK headers into arcore/include"
+    )
+endif()
 
 add_library(arvault STATIC libraries/vault/vault.c)
 alrios_pic(arvault)
@@ -361,7 +367,7 @@ target_link_libraries(arcore_runtime PUBLIC
 set(ALRIOS_SDK_MODULE_TARGETS
     arsdk_core arvault arpolicy aripc_v2 arhooks ardeploy arfds arsocket_handover
     arcrypto arpki arsandbox_mounts ardevmode_jail arsdk_app arloader armemloader
-    arguest_channel arguest_router arpackage arindex arhal arkernel arlog arhal_isolation
+    arguest_channel arguest_router arpackage arindex arhal arkernel arlog
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND ALRIOS_SDK_MODULE_TARGETS arsandbox_linux)
@@ -412,29 +418,49 @@ foreach(module_target IN LISTS ALRIOS_SDK_MODULE_TARGETS)
     list(APPEND ALRIOS_SDK_ARCHIVES "$<TARGET_FILE:${module_target}>")
 endforeach()
 string(JOIN "|" ALRIOS_SDK_ARCHIVES_ARG ${ALRIOS_SDK_ARCHIVES})
-set(ALRIOS_SDK_ARCHIVE "${CMAKE_SOURCE_DIR}/arcore/lib/${CMAKE_STATIC_LIBRARY_PREFIX}arsdk${CMAKE_STATIC_LIBRARY_SUFFIX}")
-add_custom_command(
-    OUTPUT "${ALRIOS_SDK_ARCHIVE}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/lib"
-    COMMAND ${CMAKE_COMMAND}
-        "-DOUTPUT=${ALRIOS_SDK_ARCHIVE}"
-        "-DAR=${CMAKE_AR}"
-        "-DRANLIB=${CMAKE_RANLIB}"
-        "-DARCHIVES=${ALRIOS_SDK_ARCHIVES_ARG}"
-        -P "${ALRIOS_SDK_ARCHIVE_SCRIPT}"
-    DEPENDS ${ALRIOS_SDK_MODULE_TARGETS}
-    COMMAND_EXPAND_LISTS
-    VERBATIM
-)
-add_custom_target(arsdk DEPENDS "${ALRIOS_SDK_ARCHIVE}")
+if(NOT ALRIOS_IS_SANITIZER_BUILD)
+    set(ALRIOS_SDK_ARCHIVE "${CMAKE_SOURCE_DIR}/arcore/lib/${CMAKE_STATIC_LIBRARY_PREFIX}arsdk${CMAKE_STATIC_LIBRARY_SUFFIX}")
+    add_custom_command(
+        OUTPUT "${ALRIOS_SDK_ARCHIVE}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/lib"
+        COMMAND ${CMAKE_COMMAND}
+            "-DOUTPUT=${ALRIOS_SDK_ARCHIVE}"
+            "-DAR=${CMAKE_AR}"
+            "-DRANLIB=${CMAKE_RANLIB}"
+            "-DARCHIVES=${ALRIOS_SDK_ARCHIVES_ARG}"
+            -P "${ALRIOS_SDK_ARCHIVE_SCRIPT}"
+        DEPENDS ${ALRIOS_SDK_MODULE_TARGETS}
+        COMMAND_EXPAND_LISTS
+        VERBATIM
+    )
+    add_custom_target(arsdk DEPENDS "${ALRIOS_SDK_ARCHIVE}")
+else()
+    set(ALRIOS_SDK_ARCHIVE "${CMAKE_BINARY_DIR}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}arsdk${CMAKE_STATIC_LIBRARY_SUFFIX}")
+    add_custom_command(
+        OUTPUT "${ALRIOS_SDK_ARCHIVE}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/lib"
+        COMMAND ${CMAKE_COMMAND}
+            "-DOUTPUT=${ALRIOS_SDK_ARCHIVE}"
+            "-DAR=${CMAKE_AR}"
+            "-DRANLIB=${CMAKE_RANLIB}"
+            "-DARCHIVES=${ALRIOS_SDK_ARCHIVES_ARG}"
+            -P "${ALRIOS_SDK_ARCHIVE_SCRIPT}"
+        DEPENDS ${ALRIOS_SDK_MODULE_TARGETS}
+        COMMAND_EXPAND_LISTS
+        VERBATIM
+    )
+    add_custom_target(arsdk DEPENDS "${ALRIOS_SDK_ARCHIVE}")
+endif()
 add_library(arsdk_modules INTERFACE)
 target_include_directories(arsdk_modules INTERFACE "${ALRIOS_PUBLIC_INCLUDE_DIR}" "${ALRIOS_PLATFORM_INCLUDE_DIR}" "${ALRIOS_HAL_INCLUDE_DIR}")
 target_link_libraries(arsdk_modules INTERFACE ${ALRIOS_SDK_MODULE_TARGETS})
-add_custom_target(arsdk_headers ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/include/alrios"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/include/alrios" "${CMAKE_SOURCE_DIR}/arcore/include/alrios"
-    COMMENT "Installing ALRIOS Native SDK headers into arcore/include/alrios"
-)
+if(NOT ALRIOS_IS_SANITIZER_BUILD)
+    add_custom_target(arsdk_headers ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/arcore/include/alrios"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/include/alrios" "${CMAKE_SOURCE_DIR}/arcore/include/alrios"
+        COMMENT "Installing ALRIOS Native SDK headers into arcore/include/alrios"
+    )
+endif()
 
 add_library(arcore_control STATIC platform/core/ctl.c platform/core/hotreload.c)
 alrios_pic(arcore_control)
@@ -464,7 +490,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(alrios PRIVATE "-Wl,-rpath,$ORIGIN/lib")
     target_link_options(armake PRIVATE "-Wl,-rpath,$ORIGIN/lib")
 endif()
-if(UNIX)
+if(UNIX AND NOT ALRIOS_IS_SANITIZER_BUILD)
     add_custom_command(TARGET alrios POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E create_symlink alrios "${CMAKE_SOURCE_DIR}/arcore/arpm"
         COMMENT "Generating arcore/arpm symlink to alrios"
@@ -498,13 +524,15 @@ if(WIN32)
     target_compile_definitions(arinstall PRIVATE HAS_WIN32_GUI=1)
 endif()
 
-foreach(command_target arcore armake alrios alrios-ca arsign arinstall)
-    set_target_properties(${command_target} PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/arcore"
-        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/arcore"
-        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/arcore"
-    )
-endforeach()
+if(NOT ALRIOS_IS_SANITIZER_BUILD)
+    foreach(command_target arcore armake alrios alrios-ca arsign arinstall)
+        set_target_properties(${command_target} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/arcore"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/arcore"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/arcore"
+        )
+    endforeach()
+endif()
 
 add_executable(ar_auditd daemons/ar_auditd/main.c)
 target_link_libraries(ar_auditd PRIVATE araudit arkernel arcrypto OpenSSL::Crypto OpenSSL::SSL)
@@ -519,8 +547,10 @@ target_link_libraries(ar_resourced PRIVATE arresources arkernel)
 
 add_executable(arcc commands/arcc/main.c)
 target_link_libraries(arcc PRIVATE arkernel arlog OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
-set_target_properties(arcc PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/arcore"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/arcore"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/arcore"
-)
+if(NOT ALRIOS_IS_SANITIZER_BUILD)
+    set_target_properties(arcc PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/arcore"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/arcore"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/arcore"
+    )
+endif()
