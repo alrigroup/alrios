@@ -9,6 +9,8 @@
 #include "arapp_parser.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <ctype.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -150,7 +152,17 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
         if (*p != ':') return -1;
         p++;
 
-        if (strcmp(key, "name") == 0) {
+        if (strcmp(key, "spec_version") == 0) {
+            p = skip_ws(p);
+            if (!p || !isdigit((unsigned char)*p)) return -1;
+            long v = 0;
+            while (isdigit((unsigned char)*p)) {
+                v = v * 10L + (*p - '0');
+                if (v > 10000L) return -1;
+                p++;
+            }
+            out->spec_version = (int)v;
+        } else if (strcmp(key, "name") == 0) {
             p = parse_string(p, out->name, AR_APP_NAME_MAX);
             if (!p) return -1;
         } else if (strcmp(key, "version") == 0) {
@@ -252,6 +264,27 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (file[0])
                     out->file_count++;
                 if (out->file_count >= AR_MAX_FILES) break;
+            }
+        }
+        else if (strcmp(key, "assets") == 0) {
+            p = skip_ws(p);
+            if (!p || *p != '[') return -1;
+            p++;
+            while (*p) {
+                p = skip_ws(p);
+                if (!p) return -1;
+                if (*p == ']') { p++; break; }
+                if (*p == ',') { p++; continue; }
+                if (out->asset_count >= AR_MAX_FILES) {
+                    p = skip_value(p);
+                    if (!p) return -1;
+                    continue;
+                }
+                char *asset = out->assets[out->asset_count];
+                p = parse_string(p, asset, AR_FILE_PATH_MAX);
+                if (!p) return -1;
+                if (asset[0])
+                    out->asset_count++;
             }
         }
         else if (strcmp(key, "files_windows") == 0) {

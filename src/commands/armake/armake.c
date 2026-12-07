@@ -12,6 +12,7 @@
 
 #include "zip.h"
 #include "arapp_parser.h"
+#include "alrios/manifest/arapp_standard.h"
 #include <alrios/platform/aros_hal.h>
 #include "alrios/armake/package_v2.h"
 #include "alrios/package/arapp_v2.h"
@@ -1653,6 +1654,27 @@ static int cmd_build(int argc, char **argv) {
     char *lsep = strrchr(app_dir_buf, SEPARATOR);
     if (lsep) *lsep = '\0';
     else snprintf(app_dir_buf, sizeof(app_dir_buf), "%s", dir);
+
+    if (m.spec_version >= 3) {
+        char gate_err[256] = {0};
+        if (alrios_arapp_validate_layout(app_dir_buf, m.name, m.spec_version, gate_err, sizeof(gate_err)) != 0) {
+            printf("[ERRO] ALRIOS v3 Gate: %s\n", gate_err[0] ? gate_err : "layout invalido");
+            return 1;
+        }
+        if (m.file_count < 0 || m.file_count > AR_MAX_FILES) {
+            printf("[ERRO] ALRIOS v3 Allowlist Gate: file_count fora do limite\n");
+            return 1;
+        }
+        const char *file_ptrs[AR_MAX_FILES];
+        size_t file_ptrs_count = 0;
+        for (int fi = 0; fi < m.file_count; fi++) {
+            file_ptrs[file_ptrs_count++] = m.files[fi];
+        }
+        if (alrios_arapp_validate_allowlist(&m, file_ptrs, file_ptrs_count, gate_err, sizeof(gate_err)) != 0) {
+            printf("[ERRO] ALRIOS v3 Allowlist Gate: %s\n", gate_err[0] ? gate_err : "artefato proibido");
+            return 1;
+        }
+    }
 
     /* determine output path */
     char output[1024];
