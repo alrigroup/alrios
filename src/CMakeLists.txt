@@ -8,9 +8,10 @@ function(alrios_pic target)
     set_property(TARGET ${target} PROPERTY POSITION_INDEPENDENT_CODE ON)
 endfunction()
 
-add_library(arlog STATIC libraries/log/log.c)
+add_library(arlog STATIC libraries/log/log.c libraries/log/trace.c)
 alrios_pic(arlog)
-target_include_directories(arlog PUBLIC libraries/log)
+target_include_directories(arlog PUBLIC libraries/log "${ALRIOS_PUBLIC_INCLUDE_DIR}")
+target_link_libraries(arlog PUBLIC OpenSSL::Crypto)
 
 add_library(ararchive STATIC libraries/archive/zip.c)
 alrios_pic(ararchive)

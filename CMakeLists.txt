@@ -32,3 +32,6 @@ find_package(Threads REQUIRED)
 include(cmake/CryptoProviders.cmake)
 
 add_subdirectory(src)
+
+enable_testing()
+add_subdirectory(tests)
