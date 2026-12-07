@@ -27,7 +27,8 @@ int alrios_profile_init(alrios_node_policy_t *p, alrios_profile_t choice) {
     case PROFILE_SOVEREIGN_MAX:
         if (!alrios_crypto_has_capability(ALRIOS_CRYPTO_CAP_ED25519 |
                                           ALRIOS_CRYPTO_CAP_AES_256_GCM |
-                                          ALRIOS_CRYPTO_CAP_ML_DSA_65)) {
+                                          ALRIOS_CRYPTO_CAP_ML_DSA_65 |
+                                          ALRIOS_CRYPTO_CAP_ML_KEM_768)) {
             memset(p, 0, sizeof(*p));
             return -2;
         }
@@ -45,7 +46,14 @@ int alrios_profile_init(alrios_node_policy_t *p, alrios_profile_t choice) {
         return 0;
 
     case PROFILE_ENTERPRISE_BAL:
-        p->require_pqc          = 0;
+        if (!alrios_crypto_has_capability(ALRIOS_CRYPTO_CAP_ED25519 |
+                                          ALRIOS_CRYPTO_CAP_AES_256_GCM |
+                                          ALRIOS_CRYPTO_CAP_ML_DSA_65 |
+                                          ALRIOS_CRYPTO_CAP_ML_KEM_768)) {
+            memset(p, 0, sizeof(*p));
+            return -2;
+        }
+        p->require_pqc          = 1;
         p->require_zero_disk     = 1;
         p->seccomp_strict       = 0;
         p->log_hashchain        = 0;
@@ -53,7 +61,7 @@ int alrios_profile_init(alrios_node_policy_t *p, alrios_profile_t choice) {
         p->net_timeout_sec      = 15;
         p->ipc_mode             = ALRIOS_IPC_UNIX_CRC32;
         p->envelope_crypto      = ALRIOS_CRYPTO_LOCAL_KEY;
-        p->sig_enforcement      = ALRIOS_SIG_CLASSIC_ED25519;
+        p->sig_enforcement      = ALRIOS_SIG_HYBRID_PQC;
         p->exec_mode            = ALRIOS_EXEC_MEMFD_BASIC;
         p->isolation_mode       = ALRIOS_ISOLATION_LIGHT_NAMESPACES_CGROUPS;
         return 0;
