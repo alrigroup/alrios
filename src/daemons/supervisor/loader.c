@@ -19,6 +19,9 @@
 #include <alrios/platform/ar_kernel.h>
 #include "alrios/sandbox_defs.h"
 #include "alrios/sandbox/mounts.h"
+#ifdef __linux__
+#include "alrios/sandbox/egress_firewall.h"
+#endif
 #include "alrios/package/arpkg.h"
 #include "alrios/package/arapp_v2.h"
 #include "zip.h"
@@ -696,15 +699,13 @@ static void handle_app_termination(ar_supervisor_context_t *ctx, loader_app_t *a
 }
 
 #ifdef __linux__
-#if defined(__GNUC__) || defined(__clang__)
-__attribute__((unused))
-#endif
 static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
                                       const ar_app_manifest_t *m,
                                       const char *app_dir,
                                       const char *exec_path,
                                       const char *runtime_path,
                                       char *const argv[],
+                                      char *const envp[],
                                       unsigned int flags,
                                       int stdout_fd,
                                       int stderr_fd) {
@@ -795,8 +796,33 @@ static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
     iso.drop_privileges_if_root = 1;
     iso.apply_seccomp_fn = alrios_sandbox_apply_seccomp;
 
+    if (geteuid() == 0) {
+        const size_t max_net_rules = sizeof(m->net_rules) / sizeof(m->net_rules[0]);
+        if (m->net_rule_count < 0 || (size_t)m->net_rule_count > max_net_rules) {
+            return -1;
+        }
+        alrios_egress_policy_t egress_pol;
+        if (alrios_egress_policy_init(&egress_pol, uid, 1) != 0) {
+            return -1;
+        }
+        for (size_t ni = 0U; ni < (size_t)m->net_rule_count; ni++) {
+            if (m->net_rules[ni].kind == AR_NET_RULE_OUTBOUND) {
+                if (alrios_egress_policy_add_rule(
+                        &egress_pol,
+                        m->net_rules[ni].host,
+                        m->net_rules[ni].port,
+                        ALRIOS_EGRESS_PROTO_TCP) != 0) {
+                    return -1;
+                }
+            }
+        }
+        if (alrios_egress_apply_policy(&egress_pol) != 0) {
+            return -1;
+        }
+    }
+
     return ar_process_spawn_isolated(
-        exec_path, argv, NULL, app_dir,
+        exec_path, argv, envp, app_dir,
         flags | AR_PROCESS_FLAG_NO_DUMPABLE | AR_PROCESS_FLAG_NO_NEW_PRIVS,
         stdout_fd, stderr_fd, &iso);
 }
@@ -823,12 +849,22 @@ static void spawn_survive_check(ar_supervisor_context_t *ctx, loader_app_t *a) {
 }
 
 static int spawn_with_pipes(ar_supervisor_context_t *ctx,
+                            const ar_app_manifest_t *m,
                             const char *app_name,
                             loader_app_t *a,
                             const char *exe_path,
+                            const char *runtime_path,
                             char *const argv[],
                             const char *app_dir,
                             unsigned int flags) {
+    char **app_envp = NULL;
+    size_t app_envp_count = 0;
+    if (m && ar_supervisor_prepare_app_envp(ctx, m, &app_envp, &app_envp_count) != 0) {
+        if (a) { a->pid = 0; a->state = APP_CRASHED; }
+        ar_log_app_event(ctx, app_name, 0, "Vault secret injection failed (fail-closed)");
+        return -1;
+    }
+
     if (a) {
         close_app_pipes(a);
         ar_ringbuf_reset(&a->ringbuf);
@@ -845,8 +881,18 @@ static int spawn_with_pipes(ar_supervisor_context_t *ctx,
     int child_stdout = have_out_pipe ? out_pipe[1] : log_out_fd;
     int child_stderr = have_err_pipe ? err_pipe[1] : log_err_fd;
 
-    int pid = ar_process_spawn_redirect(exe_path, argv, NULL, app_dir,
+#ifdef __linux__
+    int pid = (m != NULL)
+        ? spawn_isolated_app_process(ctx, m, app_dir, exe_path, runtime_path,
+                                     argv, app_envp, flags, child_stdout, child_stderr)
+        : ar_process_spawn_redirect(exe_path, argv, app_envp, app_dir,
+                                    flags, child_stdout, child_stderr);
+#else
+    (void)runtime_path;
+    int pid = ar_process_spawn_redirect(exe_path, argv, app_envp, app_dir,
                                         flags, child_stdout, child_stderr);
+#endif
+    ar_supervisor_free_app_envp(app_envp, app_envp_count);
 
 #ifdef _WIN32
     if (have_out_pipe) { _close(out_pipe[1]); out_pipe[1] = -1; }
@@ -939,7 +985,7 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
         char *argv[2];
         argv[0] = libpath;
         argv[1] = NULL;
-        int pid = spawn_with_pipes(ctx, m->name, a, libpath, argv, app_dir,
+        int pid = spawn_with_pipes(ctx, m, m->name, a, libpath, NULL, argv, app_dir,
                                    AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
                                    AR_PROCESS_FLAG_NEW_GROUP);
         if (pid > 0) {
@@ -1029,7 +1075,7 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
     argv[ai++] = script_path;
     argv[ai] = NULL;
 
-    int pid = spawn_with_pipes(ctx, m->name, a, rt_path, argv, app_dir,
+    int pid = spawn_with_pipes(ctx, m, m->name, a, rt_path, rt_path, argv, app_dir,
                                AR_PROCESS_FLAG_SEARCH_PATH |
                                AR_PROCESS_FLAG_CLOSE_EXTRA_FDS |
                                AR_PROCESS_FLAG_NEW_GROUP);
