@@ -1,0 +1,4 @@
+add_executable(test_issue13_trace_id test_issue13_trace_id.c)
+target_include_directories(test_issue13_trace_id PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(test_issue13_trace_id PRIVATE arlog)
+add_test(NAME issue13_trace_id COMMAND test_issue13_trace_id)
