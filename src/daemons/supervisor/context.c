@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <openssl/crypto.h>
 #include <time.h>
 #include <sys/stat.h>
 
@@ -206,7 +207,39 @@ void ar_supervisor_context_destroy(ar_supervisor_context_t *ctx) {
         ctx->hotreload_mutex = NULL;
     }
 
+    /* 8. Scrub sensitive vault master key material */
+    OPENSSL_cleanse(ctx->vault_master_key, sizeof(ctx->vault_master_key));
+    ctx->vault_master_key_len = 0;
+    ctx->vault_store = NULL;
+    ctx->vault_configured = 0;
+
     free(ctx);
+}
+
+int ar_supervisor_set_vault(
+    ar_supervisor_context_t *ctx,
+    const alrios_vault_store_t *store,
+    const uint8_t *master_key,
+    size_t key_len) {
+    if (!ctx) return -1;
+
+    OPENSSL_cleanse(ctx->vault_master_key, sizeof(ctx->vault_master_key));
+    ctx->vault_master_key_len = 0;
+    ctx->vault_store = NULL;
+    ctx->vault_configured = 0;
+
+    if (!store) {
+        return 0; /* Clear vault configuration */
+    }
+    if (!master_key || key_len == 0 || key_len > sizeof(ctx->vault_master_key)) {
+        return -1;
+    }
+
+    memcpy(ctx->vault_master_key, master_key, key_len);
+    ctx->vault_master_key_len = key_len;
+    ctx->vault_store = store;
+    ctx->vault_configured = 1;
+    return 0;
 }
 
 ar_guest_router_t *ar_supervisor_get_router(ar_supervisor_context_t *ctx) {
