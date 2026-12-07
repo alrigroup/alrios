@@ -61,4 +61,53 @@ int ar_ipc_server_stop(int server_fd);
 
 int ar_ipc_client_connect(const char *host, uint16_t port);
 
+/* Authenticated Unix Domain Socket IPC (Issue #8: SO_PEERCRED + manifest ACL) */
+#define AR_IPC_ACL_ENTRY_VERSION 1U
+#define AR_IPC_MAX_ACL_ENTRIES   64U
+#define AR_IPC_MAX_SERVICES      16U
+#define AR_IPC_APP_ID_MAX        64U
+#define AR_IPC_SVC_NAME_MAX      64U
+
+typedef struct ar_ipc_acl_entry {
+    uint32_t struct_version;
+    uint32_t struct_size;
+    uint32_t uid;
+    char     app_id[AR_IPC_APP_ID_MAX];
+    size_t   allowed_count;
+    char     allowed_services[AR_IPC_MAX_SERVICES][AR_IPC_SVC_NAME_MAX];
+} ar_ipc_acl_entry_t;
+
+typedef struct ar_ipc_acl_registry {
+    uint32_t struct_version;
+    uint32_t struct_size;
+    size_t   count;
+    ar_ipc_acl_entry_t entries[AR_IPC_MAX_ACL_ENTRIES];
+} ar_ipc_acl_registry_t;
+
+void ar_ipc_acl_init(ar_ipc_acl_registry_t *reg);
+int  ar_ipc_acl_register_app(
+    ar_ipc_acl_registry_t *reg,
+    uint32_t uid,
+    const char *app_id,
+    const char *const *allowed_services,
+    size_t allowed_count
+);
+int  ar_ipc_acl_is_uid_authorized(
+    const ar_ipc_acl_registry_t *reg,
+    uint32_t uid,
+    const char *service_name,
+    char *out_app_id,
+    size_t out_app_id_sz
+);
+
+int ar_ipc_unix_server_start(const char *sock_path);
+int ar_ipc_unix_client_connect(const char *sock_path);
+int ar_ipc_unix_accept_authenticated(
+    int server_fd,
+    const char *service_name,
+    const ar_ipc_acl_registry_t *acl,
+    uint32_t *out_peer_uid,
+    uint32_t *out_peer_pid
+);
+
 #endif

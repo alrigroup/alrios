@@ -19,6 +19,8 @@
 #define AR_FILE_PATH_MAX       256
 #define AR_MAX_REQUIRES        8
 #define AR_REQUIRE_MAX         64
+#define AR_MAX_IPC_CALLS       16
+#define AR_IPC_SERVICE_MAX     64
 #define AR_PLATFORM_RAW_MAX    1024
 
 /* Build pipeline */
@@ -91,6 +93,8 @@ typedef struct {
     int  is_runtime;                       /* 1 if this is a runtime package */
     int  requires_count;
     char requires[AR_MAX_REQUIRES][AR_REQUIRE_MAX];
+    int  ipc_call_count;
+    char ipc_calls[AR_MAX_IPC_CALLS][AR_IPC_SERVICE_MAX];
     char platforms_raw[AR_PLATFORM_RAW_MAX]; /* raw JSON of platforms object */
 
     /* Build pipeline (substitui build_command[512]) */
