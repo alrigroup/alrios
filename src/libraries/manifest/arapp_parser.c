@@ -219,8 +219,8 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
         if (*p != ':') return -1;
         p++;
 
-        if (strcmp(key, "spec_version") == 0) {
-        if (strcmp(key, "target_spec_version") == 0) {
+        if (strcmp(key, "spec_version") == 0 || strcmp(key, "target_spec_version") == 0) {
+            int is_target = (strcmp(key, "target_spec_version") == 0);
             p = skip_ws(p);
             if (!p || !isdigit((unsigned char)*p)) return -1;
             long v = 0;
@@ -229,8 +229,11 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (v > 10000L) return -1;
                 p++;
             }
-            out->spec_version = (int)v;
-            out->target_spec_version = (int)v;
+            if (is_target) {
+                out->target_spec_version = (int)v;
+            } else {
+                out->spec_version = (int)v;
+            }
         } else if (strcmp(key, "name") == 0) {
             p = parse_string(p, out->name, AR_APP_NAME_MAX);
             if (!p) return -1;
@@ -284,8 +287,6 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
             }
         }
         else if (strcmp(key, "secrets") == 0) {
-        else if (strcmp(key, "permissions") == 0 || strcmp(key, "network") == 0) {
-        else if (strcmp(key, "permissions") == 0) {
             p = skip_ws(p);
             if (!p || *p != '[') return -1;
             p++;
@@ -304,14 +305,23 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (!p) return -1;
                 if (sec[0])
                     out->secret_count++;
+            }
+        }
+        else if (strcmp(key, "permissions") == 0 || strcmp(key, "network") == 0) {
+            p = skip_ws(p);
+            if (!p || *p != '[') return -1;
+            p++;
+            while (*p) {
+                p = skip_ws(p);
+                if (!p) return -1;
+                if (*p == ']') { p++; break; }
+                if (*p == ',') { p++; continue; }
                 char perm[320];
                 p = parse_string(p, perm, sizeof(perm));
                 if (!p) return -1;
                 if (parse_net_permission_token(perm, out) != 0) {
                     return -1;
-                char perm[256];
-                p = parse_string(p, perm, sizeof(perm));
-                if (!p) return -1;
+                }
                 if (strncmp(perm, "ipc:call:", 9) == 0 && perm[9] != '\0') {
                     if (out->ipc_call_count >= AR_MAX_IPC_CALLS) return -1;
                     int sn = snprintf(out->ipc_calls[out->ipc_call_count], AR_IPC_SERVICE_MAX, "%s", perm + 9);
