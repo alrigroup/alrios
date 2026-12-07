@@ -23,6 +23,8 @@
 #define AR_SECRET_KEY_MAX      64
 #define AR_MAX_NET_RULES       32
 #define AR_NET_HOST_MAX        256
+#define AR_MAX_IPC_CALLS       16
+#define AR_IPC_SERVICE_MAX     64
 #define AR_PLATFORM_RAW_MAX    1024
 
 /* Build pipeline */
@@ -113,6 +115,8 @@ typedef struct {
     char secrets[AR_MAX_SECRETS][AR_SECRET_KEY_MAX];
     int  net_rule_count;
     ar_net_rule_t net_rules[AR_MAX_NET_RULES];
+    int  ipc_call_count;
+    char ipc_calls[AR_MAX_IPC_CALLS][AR_IPC_SERVICE_MAX];
     char platforms_raw[AR_PLATFORM_RAW_MAX]; /* raw JSON of platforms object */
 
     /* Build pipeline (substitui build_command[512]) */
