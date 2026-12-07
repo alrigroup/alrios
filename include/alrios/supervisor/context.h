@@ -13,6 +13,7 @@
 #include "alrios/supervisor/policy.h"
 #include "alrios/supervisor/guest_router.h"
 #include "alrios/supervisor/watchdog.h"
+#include "alrios/vault/store.h"
 #include "arapp_parser.h"
 
 #include <stddef.h>
@@ -130,6 +131,12 @@ struct ar_supervisor_context {
     /* Guest router and routing table */
     ar_guest_router_t *router;
 
+    /* In-memory Vault store & master key (Issue #12) */
+    const alrios_vault_store_t *vault_store;
+    uint8_t                     vault_master_key[32];
+    size_t                      vault_master_key_len;
+    int                         vault_configured;
+
     /* Background worker tracking */
     void *worker_thread;
     volatile int running;
@@ -145,6 +152,13 @@ int ar_supervisor_context_create_with_config(
     const ar_supervisor_config_t *config,
     ar_supervisor_context_t **out_ctx);
 void ar_supervisor_context_destroy(ar_supervisor_context_t *ctx);
+
+/* Vault configuration bound to supervisor context (Issue #12) */
+int ar_supervisor_set_vault(
+    ar_supervisor_context_t *ctx,
+    const alrios_vault_store_t *store,
+    const uint8_t *master_key,
+    size_t key_len);
 
 /* Routing operations bound to context */
 ar_guest_router_t *ar_supervisor_get_router(ar_supervisor_context_t *ctx);

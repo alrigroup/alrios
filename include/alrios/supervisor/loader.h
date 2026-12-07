@@ -71,6 +71,14 @@ void ar_supervisor_spawn_autostart_priority(ar_supervisor_context_t *ctx);
 int  ar_supervisor_autostart_add(ar_supervisor_context_t *ctx, const char *name);
 int  ar_supervisor_autostart_del(ar_supervisor_context_t *ctx, const char *name);
 
+/* In-memory Vault envp preparation (Issue #12) */
+int  ar_supervisor_prepare_app_envp(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    char ***out_envp,
+    size_t *out_count);
+void ar_supervisor_free_app_envp(char **envp, size_t count);
+
 #ifdef __cplusplus
 }
 #endif

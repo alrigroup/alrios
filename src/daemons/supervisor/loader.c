@@ -1137,6 +1137,51 @@ static int parse_extracted_manifest(const char *app_dir, ar_app_manifest_t *m) {
     return -1;
 }
 
+int ar_supervisor_prepare_app_envp(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    char ***out_envp,
+    size_t *out_count) {
+    if (!m || !out_envp || !out_count) {
+        return -1;
+    }
+    *out_envp = NULL;
+    *out_count = 0;
+
+    if (m->secret_count <= 0) {
+        return 0;
+    }
+
+    if (!ctx || !ctx->vault_configured || !ctx->vault_store) {
+        return -1; /* Fail-closed: app declares secrets but vault is unconfigured */
+    }
+
+    const char *auth_keys[AR_MAX_SECRETS];
+    int count = m->secret_count;
+    if (count > AR_MAX_SECRETS) {
+        return -1;
+    }
+    for (int i = 0; i < count; i++) {
+        auth_keys[i] = m->secrets[i];
+    }
+
+    return alrios_vault_inject_envp_for_app(
+        ctx->vault_store,
+        ctx->vault_master_key,
+        ctx->vault_master_key_len,
+        m->name,
+        auth_keys,
+        (size_t)count,
+        out_envp,
+        out_count);
+}
+
+void ar_supervisor_free_app_envp(char **envp, size_t count) {
+    if (envp) {
+        alrios_vault_store_free_envp(envp, count);
+    }
+}
+
 static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
     char policy_reason[160];
     int policy_result;

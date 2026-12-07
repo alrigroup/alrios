@@ -40,3 +40,10 @@ add_executable(test_issue11_app_data test_issue11_app_data.c)
 target_include_directories(test_issue11_app_data PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(test_issue11_app_data PRIVATE arsdk_app)
 add_test(NAME issue11_app_data COMMAND test_issue11_app_data)
+add_executable(test_issue12_vault_injection test_issue12_vault_injection.c)
+target_include_directories(test_issue12_vault_injection PRIVATE
+    "${CMAKE_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/src/libraries/manifest"
+)
+target_link_libraries(test_issue12_vault_injection PRIVATE arsupervisor arsdk_app arvault_store)
+add_test(NAME issue12_vault_injection COMMAND test_issue12_vault_injection)

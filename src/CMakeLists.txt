@@ -325,7 +325,7 @@ target_include_directories(arsupervisor PUBLIC
     "${ALRIOS_ARCHIVE_DIR}"
 )
 target_link_libraries(arsupervisor PUBLIC
-    arkernel arlog ararchive armanifest arsupervisor_policy arguest_router ardeploy
+    arkernel arlog ararchive armanifest arsupervisor_policy arguest_router ardeploy arvault_store
     OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS}
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
