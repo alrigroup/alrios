@@ -10,14 +10,29 @@ target_link_libraries(test_issue6_entrypoint_sha256 PRIVATE
     OpenSSL::Crypto
 )
 add_test(NAME issue6_entrypoint_sha256 COMMAND test_issue6_entrypoint_sha256)
-add_executable(test_issue15_crasher test_issue15_crasher.c)
-set_target_properties(test_issue15_crasher PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
-)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ALRIOS_IS_SANITIZER_BUILD)
+    set(TEST_ISSUE15_CRASHER_BIN "${CMAKE_BINARY_DIR}/tests/test_issue15_crasher")
+    add_custom_command(
+        OUTPUT "${TEST_ISSUE15_CRASHER_BIN}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/tests"
+        COMMAND ${CMAKE_C_COMPILER} -O2 -std=c11 -Wall -Wextra -Werror
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_issue15_crasher.c"
+            -o "${TEST_ISSUE15_CRASHER_BIN}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test_issue15_crasher.c"
+        COMMENT "Building unsanitized minimal crasher ELF for Landlock/seccomp test"
+    )
+    add_custom_target(test_issue15_crasher ALL DEPENDS "${TEST_ISSUE15_CRASHER_BIN}")
+else()
+    add_executable(test_issue15_crasher test_issue15_crasher.c)
+    set_target_properties(test_issue15_crasher PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
+    )
+    set(TEST_ISSUE15_CRASHER_BIN "$<TARGET_FILE:test_issue15_crasher>")
+endif()
 add_executable(test_issue15_crash_watchdog test_issue15_crash_watchdog.c)
 add_dependencies(test_issue15_crash_watchdog test_issue15_crasher)
 target_compile_definitions(test_issue15_crash_watchdog PRIVATE
-    TEST_ISSUE15_CRASHER_PATH="$<TARGET_FILE:test_issue15_crasher>"
+    TEST_ISSUE15_CRASHER_PATH="${TEST_ISSUE15_CRASHER_BIN}"
 )
 target_include_directories(test_issue15_crash_watchdog PRIVATE
     "${CMAKE_SOURCE_DIR}/include"
@@ -39,7 +54,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(test_issue9_isolation PRIVATE
         arsandbox_linux
         arhal
-        arhal_isolation
         arsandbox_mounts
     )
     add_test(NAME test_issue9_isolation COMMAND test_issue9_isolation)

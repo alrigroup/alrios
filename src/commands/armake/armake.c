@@ -983,7 +983,11 @@ static int find_manifest(const char *dir, char *out, int out_size) {
 static int pack_file(zip_writer_t *z, const char *dir, const char *file) {
     char fullpath[1024];
     if (file[0] == '/') {
-        /* directory entry: walk recursively */
+        /* directory entry: validate relative subpath before walking */
+        if (!file[1] || validate_pack_file_path(dir, file + 1) != 0) {
+            printf("[ERRO] Caminho de diretorio rejeitado por politica de isolamento: %s\n", file);
+            return -1;
+        }
         snprintf(fullpath, sizeof(fullpath), "%s%c%s", dir, SEPARATOR, file + 1);
         char prefix[1024];
         snprintf(prefix, sizeof(prefix), "%s", file + 1);
@@ -1051,18 +1055,27 @@ static int validate_build_command_security(const char *cmd) {
 }
 
 /* Expande variáveis simples em 'tpl' -> 'out':
-   $APP_NAME, $APP_DIR, $ARCORE, $STAGING, $ARWE_BUILD                  */
-static void expand_vars(char *out, int cap,
-                        const char *tpl,
-                        const char *app_name,
-                        const char *app_dir,
-                        const char *arcore_dir,
-                        const char *staging,
-                        const char *arwe_build) {
+   $APP_NAME, $APP_DIR, $ARCORE, $STAGING, $ARWE_BUILD
+   Retorna 0 em sucesso, -1 em truncamento/argumento invalido. */
+static int expand_vars(char *out, int cap,
+                       const char *tpl,
+                       const char *app_name,
+                       const char *app_dir,
+                       const char *arcore_dir,
+                       const char *staging,
+                       const char *arwe_build) {
     int wi = 0;
     const char *p = tpl;
-    while (*p && wi < cap - 1) {
-        if (*p != '$') { out[wi++] = *p++; continue; }
+    if (!out || cap <= 0 || !tpl) {
+        if (out && cap > 0) out[0] = '\0';
+        return -1;
+    }
+    while (*p) {
+        if (*p != '$') {
+            if (wi + 1 >= cap) { out[0] = '\0'; return -1; }
+            out[wi++] = *p++;
+            continue;
+        }
         p++;
         const char *sub = NULL;
         if      (strncmp(p, "APP_NAME", 8) == 0) { sub = app_name;   p += 8; }
@@ -1071,15 +1084,23 @@ static void expand_vars(char *out, int cap,
         else if (strncmp(p, "STAGING",  7) == 0) { sub = staging;    p += 7; }
         else if (strncmp(p, "ARWE_BUILD", 10) == 0) { sub = arwe_build; p += 10; }
         else if (strncmp(p, "ARWN_BUILD", 10) == 0) { sub = arwe_build; p += 10; }
-        else { out[wi++] = '$'; continue; }
+        else {
+            if (wi + 1 >= cap) { out[0] = '\0'; return -1; }
+            out[wi++] = '$';
+            continue;
+        }
         if (sub) {
-            int sl = (int)strlen(sub);
-            if (wi + sl >= cap) sl = cap - wi - 1;
-            memcpy(out + wi, sub, sl);
-            wi += sl;
+            size_t sl_u = strlen(sub);
+            if (sl_u > (size_t)(cap - wi - 1)) {
+                out[0] = '\0';
+                return -1;
+            }
+            memcpy(out + wi, sub, sl_u);
+            wi += (int)sl_u;
         }
     }
     out[wi] = '\0';
+    return 0;
 }
 
 /* Resolve o path do binário arwe_build. Usa --arwe-build, senão
@@ -1153,43 +1174,103 @@ static int get_self_dir(char *out, int cap) {
     return -1;
 }
 
-/* Encodes and sanitizes paths passed into command line shells (prevents CWE-78) */
-static void encode_shell_path(const char *in, char *out, size_t out_cap) {
-    if (!in || out_cap == 0) {
+static int is_safe_app_name(const char *name) {
+    if (!name || !name[0] || name[0] == '.') return 0;
+    if (strstr(name, "..") != NULL) return 0;
+    size_t len = 0;
+    for (const char *p = name; *p; p++, len++) {
+        unsigned char c = (unsigned char)*p;
+        if (!isalnum(c) && c != '.' && c != '_' && c != '-') {
+            return 0;
+        }
+    }
+    return len > 0 && len < 128;
+}
+
+/* Encodes and strictly validates paths passed into command line shells (prevents CWE-78/CWE-88) */
+static int encode_shell_path(const char *in, char *out, size_t out_cap) {
+    if (!in || !out || out_cap == 0) {
         if (out && out_cap > 0) out[0] = '\0';
-        return;
+        return -1;
     }
     size_t j = 0;
-    for (size_t i = 0; in[i] && j < out_cap - 1; i++) {
-        char c = in[i];
-        if (isalnum((unsigned char)c) || c == '/' || c == '\\' || c == '.' || c == '_' || c == '-' || c == ':') {
-            out[j++] = c;
+#ifdef _WIN32
+    int has_space = (strchr(in, ' ') != NULL);
+    for (size_t i = 0; in[i]; i++) {
+        unsigned char c = (unsigned char)in[i];
+        if (!isalnum(c) && c != '/' && c != '\\' && c != '.' && c != '_' && c != '-' && c != ':' && c != ' ') {
+            out[0] = '\0';
+            return -1;
+        }
+    }
+    size_t in_len = strlen(in);
+    if (has_space) {
+        if (in_len == 0U || in[in_len - 1U] == '\\' || in_len + 3U > out_cap) {
+            out[0] = '\0';
+            return -1;
+        }
+        out[j++] = '"';
+        memcpy(out + j, in, in_len);
+        j += in_len;
+        out[j++] = '"';
+        out[j] = '\0';
+        return 0;
+    }
+    if (in_len + 1U > out_cap) { out[0] = '\0'; return -1; }
+    memcpy(out, in, in_len + 1U);
+    return 0;
+#else
+    for (size_t i = 0; in[i]; i++) {
+        unsigned char c = (unsigned char)in[i];
+        if (c == ' ') {
+            if (j + 2U >= out_cap) {
+                out[0] = '\0';
+                return -1;
+            }
+            out[j++] = '\\';
+            out[j++] = ' ';
+        } else if (isalnum(c) || c == '/' || c == '.' || c == '_' || c == '-') {
+            if (j + 1U >= out_cap) {
+                out[0] = '\0';
+                return -1;
+            }
+            out[j++] = (char)c;
+        } else {
+            out[0] = '\0';
+            return -1;
         }
     }
     out[j] = '\0';
+    return 0;
+#endif
 }
 
 /* Validates that path from environment variables contains only safe filesystem characters */
 static int is_safe_env_path(const char *path) {
     if (!path || !path[0]) return 0;
+    if (strstr(path, "..") != NULL) return 0;
     for (const char *p = path; *p; p++) {
         unsigned char c = (unsigned char)*p;
-        if (!isalnum(c) && c != '/' && c != '\\' && c != '.' && c != '_' && c != '-' && c != ':') {
+#ifdef _WIN32
+        if (!isalnum(c) && c != '/' && c != '\\' && c != '.' && c != '_' && c != '-' && c != ':' && c != ' ') {
             return 0;
         }
+#else
+        if (!isalnum(c) && c != '/' && c != '.' && c != '_' && c != '-' && c != ' ') {
+            return 0;
+        }
+#endif
     }
     return 1;
 }
 
 /* Sobe dirs a partir de 'start' procurando o diretorio 'arcore/'. */
 static int find_arcore_dir(const char *start, char *out, int cap) {
-    char safe_env[1024] = {0};
     const char *env = getenv("ARCORE_HOME");
     if (!env || !env[0]) env = getenv("ARCORE");
     if (env && env[0] && is_safe_env_path(env)) {
-        encode_shell_path(env, safe_env, sizeof(safe_env));
-        if (safe_env[0] && probe_arcore_candidate(safe_env)) {
-            snprintf(out, cap, "%s", safe_env);
+        if (probe_arcore_candidate(env)) {
+            snprintf(out, cap, "%s", env);
             return 0;
         }
     }
@@ -1268,18 +1349,26 @@ static int run_build_steps_from_manifest(ar_app_manifest_t *m,
     int has_legacy = (m->build.command[0] != '\0');
     if (!has_steps && !has_legacy) return 0;
 
+    if (!is_safe_app_name(m->name)) {
+        printf("[ERRO] Nome de aplicativo invalido no manifesto: %s\n", m->name);
+        return 1;
+    }
+
     char arcore_dir[1024] = {0};
     find_arcore_dir(app_dir, arcore_dir, sizeof(arcore_dir));
 
     char arwe_build[1024] = {0};
     resolve_arwe_build(arcore_dir, arwe_build_override, arwe_build, sizeof(arwe_build));
 
-    char safe_arcore[1024] = {0}, safe_arwe[1024] = {0};
-    char safe_app[128] = {0}, safe_appdir[1024] = {0};
-    encode_shell_path(arcore_dir, safe_arcore, sizeof(safe_arcore));
-    encode_shell_path(arwe_build, safe_arwe, sizeof(safe_arwe));
-    encode_shell_path(m->name, safe_app, sizeof(safe_app));
-    encode_shell_path(app_dir, safe_appdir, sizeof(safe_appdir));
+    char safe_arcore[2048] = {0}, safe_arwe[2048] = {0};
+    char safe_app[256] = {0}, safe_appdir[2048] = {0};
+    if (encode_shell_path(arcore_dir, safe_arcore, sizeof(safe_arcore)) != 0 ||
+        (arwe_build[0] && encode_shell_path(arwe_build, safe_arwe, sizeof(safe_arwe)) != 0) ||
+        encode_shell_path(m->name, safe_app, sizeof(safe_app)) != 0 ||
+        encode_shell_path(app_dir, safe_appdir, sizeof(safe_appdir)) != 0) {
+        printf("[ERRO] Caminho ou nome de app com caracteres proibidos ou excedendo o limite de seguranca\n");
+        return 1;
+    }
 
     char staging_tpl[AR_BUILD_STAGING_MAX];
     if (staging_override && staging_override[0]) {
@@ -1290,16 +1379,22 @@ static int run_build_steps_from_manifest(ar_app_manifest_t *m,
         snprintf(staging_tpl, sizeof(staging_tpl), "$ARCORE/.staging/$APP_NAME");
     }
     char staging[1024] = {0};
-    expand_vars(staging, sizeof(staging), staging_tpl,
-                safe_app, safe_appdir, safe_arcore, "", safe_arwe);
+    if (expand_vars(staging, sizeof(staging), staging_tpl,
+                    m->name, app_dir, arcore_dir, "", arwe_build) != 0) {
+        printf("[ERRO] Caminho de staging excede o limite de buffer\n");
+        return 1;
+    }
     if (staging[0] == '/' && staging[1] == '.' && (staging[2] == 's' || staging[2] == '/')) {
         char fixed[1024];
         snprintf(fixed, sizeof(fixed), ".%s", staging);
         snprintf(staging, sizeof(staging), "%s", fixed);
     }
 
-    char safe_staging[1024] = {0};
-    encode_shell_path(staging, safe_staging, sizeof(safe_staging));
+    char safe_staging[2048] = {0};
+    if (staging[0] && encode_shell_path(staging, safe_staging, sizeof(safe_staging)) != 0) {
+        printf("[ERRO] Caminho de staging rejeitado por politica de seguranca: %s\n", staging);
+        return 1;
+    }
 
     char saved_cwd[1024] = {0};
 #ifdef _WIN32
@@ -1318,20 +1413,38 @@ static int run_build_steps_from_manifest(ar_app_manifest_t *m,
         for (int i = 0; i < m->build.step_count; i++) {
             ar_build_step_t *step = &m->build.steps[i];
             char cmd_exp[AR_BUILD_STEP_CMD_MAX];
-            expand_vars(cmd_exp, sizeof(cmd_exp), step->cmd,
-                        safe_app, safe_appdir, safe_arcore, safe_staging, safe_arwe);
+            if (expand_vars(cmd_exp, sizeof(cmd_exp), step->cmd,
+                            safe_app, safe_appdir, safe_arcore, safe_staging, safe_arwe) != 0) {
+                printf("[ERRO] step '%s': comando expandido excedeu %d bytes\n",
+                       step->name[0] ? step->name : "unnamed", AR_BUILD_STEP_CMD_MAX);
+                return 1;
+            }
 #ifdef _WIN32
             if (!strstr(cmd_exp, "-lws2_32") && (strstr(cmd_exp, "-larkernel") || strstr(cmd_exp, "-lssl") || strstr(cmd_exp, "-lcrypto") || strstr(cmd_exp, "gcc ") || strstr(cmd_exp, "cc "))) {
-                strncat(cmd_exp, " -lws2_32", sizeof(cmd_exp) - strlen(cmd_exp) - 1);
+                size_t cur_len = strlen(cmd_exp);
+                if (cur_len + sizeof(" -lws2_32") > sizeof(cmd_exp)) {
+                    printf("[ERRO] step '%s': comando excedeu buffer ao adicionar -lws2_32\n",
+                           step->name[0] ? step->name : "unnamed");
+                    return 1;
+                }
+                strncat(cmd_exp, " -lws2_32", sizeof(cmd_exp) - cur_len - 1);
             }
 #endif
             char step_cwd[1024];
             if (step->cwd[0]) {
                 char cwd_exp[AR_BUILD_STEP_CWD_MAX];
-                expand_vars(cwd_exp, sizeof(cwd_exp), step->cwd,
-                            m->name, app_dir, arcore_dir, staging, arwe_build);
-                snprintf(step_cwd, sizeof(step_cwd), "%s%c%s",
-                         app_dir, SEPARATOR, cwd_exp);
+                if (expand_vars(cwd_exp, sizeof(cwd_exp), step->cwd,
+                                m->name, app_dir, arcore_dir, staging, arwe_build) != 0) {
+                    printf("[ERRO] step '%s': cwd expandido excedeu limite\n",
+                           step->name[0] ? step->name : "unnamed");
+                    return 1;
+                }
+                if (snprintf(step_cwd, sizeof(step_cwd), "%s%c%s",
+                             app_dir, SEPARATOR, cwd_exp) >= (int)sizeof(step_cwd)) {
+                    printf("[ERRO] step '%s': caminho de cwd muito longo\n",
+                           step->name[0] ? step->name : "unnamed");
+                    return 1;
+                }
             } else {
                 snprintf(step_cwd, sizeof(step_cwd), "%s", app_dir);
             }
@@ -1407,8 +1520,10 @@ static int run_build_steps_from_manifest(ar_app_manifest_t *m,
     /* Cleanup de artefatos de src/ */
     for (int i = 0; i < m->build.cleanup_count; i++) {
         char path_exp[1024];
-        expand_vars(path_exp, sizeof(path_exp), m->build.cleanup[i],
-                    m->name, app_dir, arcore_dir, staging, arwe_build);
+        if (expand_vars(path_exp, sizeof(path_exp), m->build.cleanup[i],
+                        m->name, app_dir, arcore_dir, staging, arwe_build) != 0) {
+            continue;
+        }
         char full_path[1300];
         if (path_exp[0] == '/'
 #ifdef _WIN32
@@ -1464,7 +1579,9 @@ static int find_static_src(const char *app_dir, const char *file,
         else
             snprintf(cand, sizeof(cand), "%s%c%s", app_dir, SEPARATOR, file);
         normalize_path(cand);
-        if (fopen(cand, "rb") != NULL) {
+        FILE *probe = fopen(cand, "rb");
+        if (probe != NULL) {
+            fclose(probe);
             snprintf(out, cap, "%s", cand);
             return 0;
         }
@@ -1523,7 +1640,11 @@ static void prepare_staging(ar_app_manifest_t *m,
         char dst[1300];
         snprintf(dst, sizeof(dst), "%s%c%s", staging, SEPARATOR, m->files[i]);
         normalize_path(dst);
-        if (fopen(dst, "rb") != NULL) continue;  /* já existe no staging */
+        FILE *existing = fopen(dst, "rb");
+        if (existing != NULL) {
+            fclose(existing);
+            continue;  /* já existe no staging */
+        }
 
         char src[1300];
         if (find_static_src(app_dir, m->files[i], src, sizeof(src)) != 0) {
@@ -1646,6 +1767,14 @@ static int cmd_build(int argc, char **argv) {
     ar_app_manifest_t m;
     if (read_manifest(manifest_path, &m) != 0) {
         printf("[ERRO] Nao foi possivel ler: %s\n", manifest_path);
+        return 1;
+    }
+    if (!is_safe_app_name(m.name)) {
+        printf("[ERRO] Nome de aplicativo invalido no manifesto: %s\n", m.name);
+        return 1;
+    }
+    if (m.bin[0] && validate_manifest_relative_path(m.bin) != 0) {
+        printf("[ERRO] Caminho de 'bin' rejeitado no manifesto: %s\n", m.bin);
         return 1;
     }
 
@@ -1819,25 +1948,29 @@ static int cmd_build(int argc, char **argv) {
         else
             snprintf(stg_tpl, sizeof(stg_tpl), "$ARCORE/.staging/$APP_NAME");
         char staging_resolved[1024] = {0};
-        expand_vars(staging_resolved, sizeof(staging_resolved), stg_tpl,
-                    m.name, app_dir_buf2, arcore_buf, "", arwe_build_buf);
-
-        /* Prepara o staging com o binário de entrada + arquivos estáticos */
-        prepare_staging(&m, app_dir_buf2, staging_resolved, arwe_build_buf);
-
-        /* Verifica se o primeiro file do manifesto existe no staging */
-        int staging_ok = 0;
-        if (staging_resolved[0]) {
-            char probe[1300];
-            snprintf(probe, sizeof(probe), "%s%c%s",
-                     staging_resolved, SEPARATOR, m.files[0]);
-            FILE *pf = fopen(probe, "rb");
-            if (pf) { fclose(pf); staging_ok = 1; }
+        if (expand_vars(staging_resolved, sizeof(staging_resolved), stg_tpl,
+                        m.name, app_dir_buf2, arcore_buf, "", arwe_build_buf) != 0) {
+            printf("[ERRO] Caminho de staging excedeu o limite de buffer\n");
+            pack_failed = 1;
+            staging_resolved[0] = '\0';
         }
 
-        const char *pack_dir = staging_ok ? staging_resolved : app_dir_buf2;
-        printf("[INFO] Empacotando de: %s\n", pack_dir);
-        {
+        if (!pack_failed) {
+            /* Prepara o staging com o binário de entrada + arquivos estáticos */
+            prepare_staging(&m, app_dir_buf2, staging_resolved, arwe_build_buf);
+
+            /* Verifica se o primeiro file do manifesto existe no staging */
+            int staging_ok = 0;
+            if (staging_resolved[0]) {
+                char probe[1300];
+                snprintf(probe, sizeof(probe), "%s%c%s",
+                         staging_resolved, SEPARATOR, m.files[0]);
+                FILE *pf = fopen(probe, "rb");
+                if (pf) { fclose(pf); staging_ok = 1; }
+            }
+
+            const char *pack_dir = staging_ok ? staging_resolved : app_dir_buf2;
+            printf("[INFO] Empacotando de: %s\n", pack_dir);
             int packed_now = pack_file_list(z, pack_dir, m.files, m.file_count);
             if (packed_now < 0) pack_failed = 1;
             else total_packed += packed_now;
@@ -2233,6 +2366,14 @@ static int cmd_buildapp(int argc, char **argv) {
     ar_app_manifest_t m;
     if (read_manifest(manifest_path, &m) != 0) {
         printf("[ERRO] Nao foi possivel ler: %s\n", manifest_path);
+        return 1;
+    }
+    if (!is_safe_app_name(m.name)) {
+        printf("[ERRO] Nome de aplicativo invalido no manifesto: %s\n", m.name);
+        return 1;
+    }
+    if (m.bin[0] && validate_manifest_relative_path(m.bin) != 0) {
+        printf("[ERRO] Caminho de 'bin' rejeitado no manifesto: %s\n", m.bin);
         return 1;
     }
 

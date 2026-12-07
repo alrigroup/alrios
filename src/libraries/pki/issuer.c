@@ -9,10 +9,85 @@
 
 #include "alrios/pki/issuer.h"
 #include "alrios/crypto_verify.h"
-#include <string.h>
-#include <stdlib.h>
-#include <time.h>
+#include <openssl/crypto.h>
 #include <openssl/rand.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static int is_valid_subject_str(const char *subject, size_t *out_len) {
+    size_t sub_len;
+    size_t i;
+
+    if (!subject || !out_len) return 0;
+    sub_len = strlen(subject);
+    if (sub_len == 0U || sub_len > ALRIOS_CERTIFICATE_SUBJECT_MAX) {
+        return 0;
+    }
+    for (i = 0U; i < sub_len; ++i) {
+        uint8_t ch = (uint8_t)subject[i];
+        int is_interior_space = (ch == (uint8_t)' ') && i > 0U && (i + 1U) < sub_len;
+        if (!((ch >= (uint8_t)'a' && ch <= (uint8_t)'z') ||
+              (ch >= (uint8_t)'A' && ch <= (uint8_t)'Z') ||
+              (ch >= (uint8_t)'0' && ch <= (uint8_t)'9') ||
+              ch == (uint8_t)'.' || ch == (uint8_t)'-' || ch == (uint8_t)'_' ||
+              is_interior_space)) {
+            return 0;
+        }
+    }
+    *out_len = sub_len;
+    return 1;
+}
+
+static int compute_validity_window(uint64_t valid_days,
+                                   uint64_t *out_not_before,
+                                   uint64_t *out_not_after) {
+    time_t raw_now = time(NULL);
+    uint64_t now;
+
+    if (!out_not_before || !out_not_after || valid_days == 0ULL || raw_now <= 0) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    now = (uint64_t)raw_now;
+    if (valid_days > (UINT64_MAX - now) / 86400ULL) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    *out_not_before = now;
+    *out_not_after = now + (valid_days * 86400ULL);
+    return ALRIOS_ISSUER_OK;
+}
+
+static int verify_parent_signing_key(const alrios_certificate_t *parent_cert,
+                                     EVP_PKEY *parent_pkey,
+                                     uint8_t expected_role,
+                                     uint64_t now) {
+    uint8_t raw_pub[32];
+    size_t pub_len = sizeof(raw_pub);
+
+    if (!parent_cert || !parent_pkey) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    if (parent_cert->role != expected_role) {
+        return ALRIOS_ISSUER_ERR_CHAIN_INVALID;
+    }
+    if (now < parent_cert->not_before || now > parent_cert->not_after) {
+        return ALRIOS_ISSUER_ERR_EXPIRED;
+    }
+    if (parent_cert->public_key_algorithm != ALRIOS_PUBLIC_KEY_ALGORITHM_ED25519 ||
+        parent_cert->public_key_len != sizeof(raw_pub) ||
+        EVP_PKEY_base_id(parent_pkey) != EVP_PKEY_ED25519) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    if (EVP_PKEY_get_raw_public_key(parent_pkey, raw_pub, &pub_len) != 1 ||
+        pub_len != sizeof(raw_pub) ||
+        CRYPTO_memcmp(raw_pub, parent_cert->public_key, sizeof(raw_pub)) != 0) {
+        alrios_explicit_zeroize(raw_pub, sizeof(raw_pub));
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    alrios_explicit_zeroize(raw_pub, sizeof(raw_pub));
+    return ALRIOS_ISSUER_OK;
+}
 
 static int generate_ed25519_keypair(EVP_PKEY **out_pkey, uint8_t raw_pub[32]) {
     EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, NULL);
@@ -59,6 +134,121 @@ static int sign_tbs(EVP_PKEY *signing_key, const uint8_t *tbs, size_t tbs_len, u
     return ALRIOS_ISSUER_OK;
 }
 
+static int map_cert_status(int cert_rc, int fallback) {
+    if (cert_rc == ALRIOS_CERTIFICATE_ERR_INVALID_ARGUMENT ||
+        cert_rc == ALRIOS_CERTIFICATE_ERR_FIELD) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    return fallback;
+}
+
+static int issue_cert_internal(const char *subject,
+                               uint64_t valid_days,
+                               uint8_t role,
+                               const alrios_certificate_t *parent_cert,
+                               EVP_PKEY *parent_pkey,
+                               uint8_t expected_parent_role,
+                               EVP_PKEY **out_pkey,
+                               alrios_certificate_t *out_cert,
+                               uint8_t *out_wire,
+                               size_t out_capacity,
+                               size_t *out_wire_len) {
+    size_t sub_len = 0U;
+    uint64_t not_before = 0ULL;
+    uint64_t not_after = 0ULL;
+    uint8_t raw_pub[32];
+    uint8_t tbs[ALRIOS_CERTIFICATE_TBS_MAX];
+    size_t tbs_len = 0U;
+    EVP_PKEY *pkey = NULL;
+    int rc;
+
+    if (!subject || !out_pkey || !out_cert || !out_wire || !out_wire_len) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    *out_pkey = NULL;
+    *out_wire_len = 0U;
+
+    if (!is_valid_subject_str(subject, &sub_len)) {
+        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
+    }
+    rc = compute_validity_window(valid_days, &not_before, &not_after);
+    if (rc != ALRIOS_ISSUER_OK) {
+        return rc;
+    }
+    if (role != ALRIOS_CERTIFICATE_ROLE_ROOT) {
+        rc = verify_parent_signing_key(parent_cert, parent_pkey,
+                                       expected_parent_role, not_before);
+        if (rc != ALRIOS_ISSUER_OK) {
+            return rc;
+        }
+        if (not_after > parent_cert->not_after) {
+            not_after = parent_cert->not_after;
+        }
+    }
+
+    rc = generate_ed25519_keypair(&pkey, raw_pub);
+    if (rc != ALRIOS_ISSUER_OK) {
+        alrios_explicit_zeroize(raw_pub, sizeof(raw_pub));
+        return rc;
+    }
+
+    memset(out_cert, 0, sizeof(*out_cert));
+    out_cert->version = ALRIOS_CERTIFICATE_VERSION_1;
+    out_cert->role = role;
+    out_cert->public_key_algorithm = ALRIOS_PUBLIC_KEY_ALGORITHM_ED25519;
+    out_cert->signature_algorithm = ALRIOS_SIGNATURE_ALGORITHM_ED25519;
+
+    if (RAND_bytes(out_cert->serial, ALRIOS_CERTIFICATE_SERIAL_SIZE) <= 0) {
+        rc = ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
+        goto fail;
+    }
+
+    out_cert->not_before = not_before;
+    out_cert->not_after = not_after;
+    out_cert->subject_len = sub_len;
+    memcpy(out_cert->subject, subject, sub_len);
+    out_cert->public_key_len = 32;
+    memcpy(out_cert->public_key, raw_pub, 32);
+    out_cert->signature_len = 64;
+
+    rc = alrios_certificate_public_key_id(
+        (role == ALRIOS_CERTIFICATE_ROLE_ROOT) ? out_cert : parent_cert,
+        out_cert->issuer_key_id);
+    if (rc != ALRIOS_CERTIFICATE_OK) {
+        rc = map_cert_status(rc, ALRIOS_ISSUER_ERR_ENCODE_FAILED);
+        goto fail;
+    }
+
+    rc = alrios_certificate_encode_tbs(out_cert, tbs, sizeof(tbs), &tbs_len);
+    if (rc != ALRIOS_CERTIFICATE_OK) {
+        rc = map_cert_status(rc, ALRIOS_ISSUER_ERR_ENCODE_FAILED);
+        goto fail;
+    }
+
+    if (sign_tbs((role == ALRIOS_CERTIFICATE_ROLE_ROOT) ? pkey : parent_pkey,
+                 tbs, tbs_len, out_cert->signature) != ALRIOS_ISSUER_OK) {
+        rc = ALRIOS_ISSUER_ERR_SIGN_FAILED;
+        goto fail;
+    }
+
+    rc = alrios_certificate_encode(out_cert, out_wire, out_capacity, out_wire_len);
+    if (rc != ALRIOS_CERTIFICATE_OK) {
+        rc = map_cert_status(rc, ALRIOS_ISSUER_ERR_ENCODE_FAILED);
+        goto fail;
+    }
+
+    alrios_explicit_zeroize(raw_pub, sizeof(raw_pub));
+    *out_pkey = pkey;
+    return ALRIOS_ISSUER_OK;
+
+fail:
+    alrios_explicit_zeroize(raw_pub, sizeof(raw_pub));
+    alrios_explicit_zeroize(out_cert, sizeof(*out_cert));
+    EVP_PKEY_free(pkey);
+    *out_wire_len = 0U;
+    return rc;
+}
+
 int alrios_pki_issue_root(const char *subject,
                           uint64_t valid_days,
                           EVP_PKEY **out_pkey,
@@ -66,68 +256,11 @@ int alrios_pki_issue_root(const char *subject,
                           uint8_t *out_wire,
                           size_t out_capacity,
                           size_t *out_wire_len) {
-    if (!subject || !out_pkey || !out_cert || !out_wire || !out_wire_len)
-        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
-
-    size_t sub_len = strlen(subject);
-    if (sub_len == 0 || sub_len > ALRIOS_CERTIFICATE_SUBJECT_MAX)
-        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
-
-    uint8_t raw_pub[32];
-    EVP_PKEY *pkey = NULL;
-    int rc = generate_ed25519_keypair(&pkey, raw_pub);
-    if (rc != ALRIOS_ISSUER_OK) return rc;
-
-    memset(out_cert, 0, sizeof(*out_cert));
-    out_cert->version = ALRIOS_CERTIFICATE_VERSION_1;
-    out_cert->role = ALRIOS_CERTIFICATE_ROLE_ROOT;
-    out_cert->public_key_algorithm = ALRIOS_PUBLIC_KEY_ALGORITHM_ED25519;
-    out_cert->signature_algorithm = ALRIOS_SIGNATURE_ALGORITHM_ED25519;
-
-    if (RAND_bytes(out_cert->serial, ALRIOS_CERTIFICATE_SERIAL_SIZE) <= 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
-    }
-
-    uint64_t now = (uint64_t)time(NULL);
-    out_cert->not_before = now;
-    out_cert->not_after = now + (valid_days * 86400ULL);
-
-    out_cert->subject_len = sub_len;
-    memcpy(out_cert->subject, subject, sub_len);
-
-    out_cert->public_key_len = 32;
-    memcpy(out_cert->public_key, raw_pub, 32);
-    out_cert->signature_len = 64;
-
-    /* Compute key id */
-    if (alrios_certificate_public_key_id(out_cert, out_cert->issuer_key_id) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
-    }
-
-    /* Encode TBS */
-    uint8_t tbs[ALRIOS_CERTIFICATE_TBS_MAX];
-    size_t tbs_len = 0;
-    if (alrios_certificate_encode_tbs(out_cert, tbs, sizeof(tbs), &tbs_len) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_ENCODE_FAILED;
-    }
-
-    /* Self-sign TBS */
-    if (sign_tbs(pkey, tbs, tbs_len, out_cert->signature) != ALRIOS_ISSUER_OK) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_SIGN_FAILED;
-    }
-
-    /* Encode full wire format */
-    if (alrios_certificate_encode(out_cert, out_wire, out_capacity, out_wire_len) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_ENCODE_FAILED;
-    }
-
-    *out_pkey = pkey;
-    return ALRIOS_ISSUER_OK;
+    return issue_cert_internal(subject, valid_days,
+                               ALRIOS_CERTIFICATE_ROLE_ROOT,
+                               NULL, NULL, 0U,
+                               out_pkey, out_cert,
+                               out_wire, out_capacity, out_wire_len);
 }
 
 int alrios_pki_issue_intermediate(const char *subject,
@@ -139,68 +272,14 @@ int alrios_pki_issue_intermediate(const char *subject,
                                   uint8_t *out_wire,
                                   size_t out_capacity,
                                   size_t *out_wire_len) {
-    if (!subject || !root_cert || !root_pkey || !out_inter_pkey || !out_cert || !out_wire || !out_wire_len)
+    if (!root_cert || !root_pkey) {
         return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
-
-    size_t sub_len = strlen(subject);
-    if (sub_len == 0 || sub_len > ALRIOS_CERTIFICATE_SUBJECT_MAX)
-        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
-
-    uint8_t raw_pub[32];
-    EVP_PKEY *pkey = NULL;
-    int rc = generate_ed25519_keypair(&pkey, raw_pub);
-    if (rc != ALRIOS_ISSUER_OK) return rc;
-
-    memset(out_cert, 0, sizeof(*out_cert));
-    out_cert->version = ALRIOS_CERTIFICATE_VERSION_1;
-    out_cert->role = ALRIOS_CERTIFICATE_ROLE_INTERMEDIATE;
-    out_cert->public_key_algorithm = ALRIOS_PUBLIC_KEY_ALGORITHM_ED25519;
-    out_cert->signature_algorithm = ALRIOS_SIGNATURE_ALGORITHM_ED25519;
-
-    if (RAND_bytes(out_cert->serial, ALRIOS_CERTIFICATE_SERIAL_SIZE) <= 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
     }
-
-    /* Issuer key id is Root's public key id */
-    if (alrios_certificate_public_key_id(root_cert, out_cert->issuer_key_id) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
-    }
-
-    uint64_t now = (uint64_t)time(NULL);
-    out_cert->not_before = now;
-    out_cert->not_after = now + (valid_days * 86400ULL);
-
-    out_cert->subject_len = sub_len;
-    memcpy(out_cert->subject, subject, sub_len);
-
-    out_cert->public_key_len = 32;
-    memcpy(out_cert->public_key, raw_pub, 32);
-    out_cert->signature_len = 64;
-
-    /* Encode TBS */
-    uint8_t tbs[ALRIOS_CERTIFICATE_TBS_MAX];
-    size_t tbs_len = 0;
-    if (alrios_certificate_encode_tbs(out_cert, tbs, sizeof(tbs), &tbs_len) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_ENCODE_FAILED;
-    }
-
-    /* Sign with Root private key */
-    if (sign_tbs(root_pkey, tbs, tbs_len, out_cert->signature) != ALRIOS_ISSUER_OK) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_SIGN_FAILED;
-    }
-
-    /* Encode full wire format */
-    if (alrios_certificate_encode(out_cert, out_wire, out_capacity, out_wire_len) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_ENCODE_FAILED;
-    }
-
-    *out_inter_pkey = pkey;
-    return ALRIOS_ISSUER_OK;
+    return issue_cert_internal(subject, valid_days,
+                               ALRIOS_CERTIFICATE_ROLE_INTERMEDIATE,
+                               root_cert, root_pkey, ALRIOS_CERTIFICATE_ROLE_ROOT,
+                               out_inter_pkey, out_cert,
+                               out_wire, out_capacity, out_wire_len);
 }
 
 int alrios_pki_issue_leaf(const char *subject,
@@ -212,73 +291,27 @@ int alrios_pki_issue_leaf(const char *subject,
                           uint8_t *out_wire,
                           size_t out_capacity,
                           size_t *out_wire_len) {
-    if (!subject || !inter_cert || !inter_pkey || !out_leaf_pkey || !out_cert || !out_wire || !out_wire_len)
+    if (!inter_cert || !inter_pkey) {
         return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
-
-    size_t sub_len = strlen(subject);
-    if (sub_len == 0 || sub_len > ALRIOS_CERTIFICATE_SUBJECT_MAX)
-        return ALRIOS_ISSUER_ERR_INVALID_ARGUMENT;
-
-    uint8_t raw_pub[32];
-    EVP_PKEY *pkey = NULL;
-    int rc = generate_ed25519_keypair(&pkey, raw_pub);
-    if (rc != ALRIOS_ISSUER_OK) return rc;
-
-    memset(out_cert, 0, sizeof(*out_cert));
-    out_cert->version = ALRIOS_CERTIFICATE_VERSION_1;
-    out_cert->role = ALRIOS_CERTIFICATE_ROLE_LEAF;
-    out_cert->public_key_algorithm = ALRIOS_PUBLIC_KEY_ALGORITHM_ED25519;
-    out_cert->signature_algorithm = ALRIOS_SIGNATURE_ALGORITHM_ED25519;
-
-    if (RAND_bytes(out_cert->serial, ALRIOS_CERTIFICATE_SERIAL_SIZE) <= 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
     }
-
-    /* Issuer key id is Intermediate's public key id */
-    if (alrios_certificate_public_key_id(inter_cert, out_cert->issuer_key_id) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_KEYGEN_FAILED;
-    }
-
-    uint64_t now = (uint64_t)time(NULL);
-    out_cert->not_before = now;
-    out_cert->not_after = now + (valid_days * 86400ULL);
-
-    out_cert->subject_len = sub_len;
-    memcpy(out_cert->subject, subject, sub_len);
-
-    out_cert->public_key_len = 32;
-    memcpy(out_cert->public_key, raw_pub, 32);
-    out_cert->signature_len = 64;
-
-    /* Encode TBS */
-    uint8_t tbs[ALRIOS_CERTIFICATE_TBS_MAX];
-    size_t tbs_len = 0;
-    if (alrios_certificate_encode_tbs(out_cert, tbs, sizeof(tbs), &tbs_len) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_ENCODE_FAILED;
-    }
-
-    /* Sign with Intermediate private key */
-    if (sign_tbs(inter_pkey, tbs, tbs_len, out_cert->signature) != ALRIOS_ISSUER_OK) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_SIGN_FAILED;
-    }
-
-    /* Encode full wire format */
-    if (alrios_certificate_encode(out_cert, out_wire, out_capacity, out_wire_len) != 0) {
-        EVP_PKEY_free(pkey);
-        return ALRIOS_ISSUER_ERR_ENCODE_FAILED;
-    }
-
-    *out_leaf_pkey = pkey;
-    return ALRIOS_ISSUER_OK;
+    return issue_cert_internal(subject, valid_days,
+                               ALRIOS_CERTIFICATE_ROLE_LEAF,
+                               inter_cert, inter_pkey, ALRIOS_CERTIFICATE_ROLE_INTERMEDIATE,
+                               out_leaf_pkey, out_cert,
+                               out_wire, out_capacity, out_wire_len);
 }
 
 static int verify_cert_signature(const alrios_certificate_t *child, const alrios_certificate_t *parent) {
     uint8_t tbs[ALRIOS_CERTIFICATE_TBS_MAX];
     size_t tbs_len = 0;
+
+    if (!child || !parent ||
+        parent->public_key_algorithm != ALRIOS_PUBLIC_KEY_ALGORITHM_ED25519 ||
+        parent->public_key_len != ALRIOS_CERTIFICATE_ED25519_KEY_SIZE ||
+        child->signature_algorithm != ALRIOS_SIGNATURE_ALGORITHM_ED25519 ||
+        child->signature_len != ALRIOS_CERTIFICATE_ED25519_SIG_SIZE) {
+        return ALRIOS_ISSUER_ERR_VERIFY_FAILED;
+    }
     if (alrios_certificate_encode_tbs(child, tbs, sizeof(tbs), &tbs_len) != 0)
         return ALRIOS_ISSUER_ERR_VERIFY_FAILED;
 
