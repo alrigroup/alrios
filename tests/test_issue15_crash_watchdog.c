@@ -11,6 +11,7 @@
 #include "alrios/supervisor/context.h"
 #include "alrios/supervisor/loader.h"
 #include "alrios/platform/aros_hal.h"
+#include "zip.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -219,19 +220,32 @@ static void test_supervisor_crash_loop_circuit_breaker(const char *tmp_dir) {
     assert(system(mkdir_cmd) == 0);
 
     char script_path[1200];
-    snprintf(script_path, sizeof(script_path), "%s/crash.sh", app_dir);
+    snprintf(script_path, sizeof(script_path), "%s/crasher_bin", app_dir);
+    FILE *src_bin = fopen(TEST_ISSUE15_CRASHER_PATH, "rb");
+    assert(src_bin != NULL);
+    assert(fseek(src_bin, 0, SEEK_END) == 0);
+    long bin_sz = ftell(src_bin);
+    assert(bin_sz > 0);
+    assert(fseek(src_bin, 0, SEEK_SET) == 0);
+    unsigned char *bin_buf = (unsigned char *)malloc((size_t)bin_sz);
+    assert(bin_buf != NULL);
+    assert(fread(bin_buf, 1, (size_t)bin_sz, src_bin) == (size_t)bin_sz);
+    fclose(src_bin);
+
     FILE *sf = fopen(script_path, "wb");
     assert(sf != NULL);
-    fputs("#!/bin/sh\necho 'CRASH_LOOP_ERR' >&2\nexit 2\n", sf);
+    assert(fwrite(bin_buf, 1, (size_t)bin_sz, sf) == (size_t)bin_sz);
     fclose(sf);
     chmod(script_path, 0755);
 
     char pkg_path[1200];
     snprintf(pkg_path, sizeof(pkg_path), "%s/crasher.arapp", app_dir);
-    FILE *pf = fopen(pkg_path, "wb");
-    assert(pf != NULL);
-    fputs("ALRIGROUP@APP{\"name\":\"crasher\"}", pf);
-    fclose(pf);
+    zip_writer_t *zw = zip_open_arapp(pkg_path);
+    assert(zw != NULL);
+    assert(zip_add_entry(zw, "crasher_bin", ZIP_METHOD_STORED) == 0);
+    assert(zip_write(zw, bin_buf, (int)bin_sz) == 0);
+    assert(zip_close(zw) == 0);
+    free(bin_buf);
 
     char seal_path[1200];
     snprintf(seal_path, sizeof(seal_path), "%s/.arapp_verified", app_dir);
@@ -243,7 +257,7 @@ static void test_supervisor_crash_loop_circuit_breaker(const char *tmp_dir) {
     ar_app_manifest_t m;
     memset(&m, 0, sizeof(m));
     snprintf(m.name, sizeof(m.name), "crasher");
-    snprintf(m.entry, sizeof(m.entry), "crash.sh");
+    snprintf(m.entry, sizeof(m.entry), "crasher_bin");
     m.runtime = AR_RUNTIME_NATIVE;
 
     loader_app_t *app = ar_supervisor_register_app(ctx, &m, app_dir, pkg_path);
