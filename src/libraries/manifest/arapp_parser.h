@@ -74,6 +74,7 @@ typedef struct {
 } ar_build_config_t;
 
 typedef struct {
+    int  spec_version;
     char name[AR_APP_NAME_MAX];
     char version[AR_APP_VERSION_MAX];
     char bin[AR_FILE_PATH_MAX];        /* output filename for packager */
@@ -87,6 +88,8 @@ typedef struct {
     int  files_windows_count;
     char files_linux[AR_MAX_FILES][AR_FILE_PATH_MAX];
     int  files_linux_count;
+    char assets[AR_MAX_FILES][AR_FILE_PATH_MAX];
+    int  asset_count;
 
     int  is_runtime;                       /* 1 if this is a runtime package */
     int  requires_count;
