@@ -9,6 +9,8 @@
 #include "arapp_parser.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <ctype.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -127,6 +129,73 @@ static const char *parse_bool(const char *p, int *out) {
     return p;
 }
 
+static int parse_port_strict(const char *s, unsigned short *out_port) {
+    if (!s || !*s || !out_port) return -1;
+    unsigned long val = 0;
+    for (const char *c = s; *c; c++) {
+        if (!isdigit((unsigned char)*c)) return -1;
+        val = val * 10UL + (unsigned long)(*c - '0');
+        if (val > 65535UL) return -1;
+    }
+    if (val == 0UL) return -1;
+    *out_port = (unsigned short)val;
+    return 0;
+}
+
+static int is_valid_net_host_token(const char *host) {
+    if (!host || host[0] == '\0') return 0;
+    size_t len = strlen(host);
+    if (len >= AR_NET_HOST_MAX) return 0;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)host[i];
+        if (!(isalnum(c) || c == '.' || c == '-' || c == '/')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int parse_net_permission_token(const char *token, ar_app_manifest_t *out) {
+    if (!token || !out) return -1;
+    if (strncmp(token, "net:outbound:", 13) == 0) {
+        if (out->net_rule_count >= AR_MAX_NET_RULES) return -1;
+        const char *spec = token + 13;
+        const char *colon = strrchr(spec, ':');
+        if (!colon || colon == spec || *(colon + 1) == '\0') return -1;
+
+        size_t host_len = (size_t)(colon - spec);
+        if (host_len == 0 || host_len >= AR_NET_HOST_MAX) return -1;
+
+        ar_net_rule_t rule;
+        memset(&rule, 0, sizeof(rule));
+        rule.kind = AR_NET_RULE_OUTBOUND;
+        memcpy(rule.host, spec, host_len);
+        rule.host[host_len] = '\0';
+
+        if (!is_valid_net_host_token(rule.host)) return -1;
+        if (parse_port_strict(colon + 1, &rule.port) != 0) return -1;
+
+        out->net_rules[out->net_rule_count++] = rule;
+        return 0;
+    }
+    if (strncmp(token, "net:listen:", 11) == 0) {
+        if (out->net_rule_count >= AR_MAX_NET_RULES) return -1;
+        const char *port_str = token + 11;
+        ar_net_rule_t rule;
+        memset(&rule, 0, sizeof(rule));
+        rule.kind = AR_NET_RULE_LISTEN;
+        snprintf(rule.host, sizeof(rule.host), "127.0.0.1");
+        if (parse_port_strict(port_str, &rule.port) != 0) return -1;
+
+        out->net_rules[out->net_rule_count++] = rule;
+        return 0;
+    }
+    if (strncmp(token, "net:", 4) == 0) {
+        return -1; /* Fail-closed on unknown/malformed net: permission */
+    }
+    return 0; /* Non-network permission (e.g. ipc:call:ardb), ignore here */
+}
+
 int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
     if (!json || !out) return -1;
 
@@ -203,6 +272,7 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
             }
         }
         else if (strcmp(key, "secrets") == 0) {
+        else if (strcmp(key, "permissions") == 0 || strcmp(key, "network") == 0) {
             p = skip_ws(p);
             if (!p || *p != '[') return -1;
             p++;
@@ -221,6 +291,12 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (!p) return -1;
                 if (sec[0])
                     out->secret_count++;
+                char perm[320];
+                p = parse_string(p, perm, sizeof(perm));
+                if (!p) return -1;
+                if (parse_net_permission_token(perm, out) != 0) {
+                    return -1;
+                }
             }
         }
         else if (strcmp(key, "platforms") == 0) {
