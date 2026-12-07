@@ -1,0 +1,4 @@
+add_executable(test_issue7_arapp_v2_memfd test_issue7_arapp_v2_memfd.c)
+target_include_directories(test_issue7_arapp_v2_memfd PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(test_issue7_arapp_v2_memfd PRIVATE armemloader arpackage OpenSSL::Crypto)
+add_test(NAME issue7_arapp_v2_memfd COMMAND test_issue7_arapp_v2_memfd)

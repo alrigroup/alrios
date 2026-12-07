@@ -14,6 +14,7 @@
 #define _GNU_SOURCE
 #endif
 #include "alrios/memloader.h"
+#include "alrios/package/arapp_v2_sections.h"
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <fcntl.h>
@@ -56,4 +57,47 @@ int alrios_memfd_create_sealed(const char *name, const uint8_t *payload, size_t 
     }
 
     return fd;
+}
+
+int alrios_memfd_fexecve(int memfd, char *const argv[], char *const envp[]) {
+    if (memfd < 0 || !argv || !envp) {
+        return ALRIOS_MEMLOADER_ERR_INVALID_PARAM;
+    }
+    int seals = fcntl(memfd, F_GET_SEALS);
+    const int required = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+    if (seals < 0 || (seals & required) != required) {
+        return ALRIOS_MEMLOADER_ERR_SEALING_FAIL;
+    }
+    if (lseek(memfd, 0, SEEK_SET) < 0) {
+        return ALRIOS_MEMLOADER_ERR_IO_FAIL;
+    }
+    fexecve(memfd, argv, envp);
+    return ALRIOS_MEMLOADER_ERR_EXEC_FAIL;
+}
+
+int alrios_memloader_stage_verified_code(
+    const uint8_t *image,
+    size_t image_len,
+    EVP_PKEY *ed25519_pubkey,
+    int *out_memfd
+) {
+    if (!image || image_len == 0 || !ed25519_pubkey || !out_memfd) {
+        return ALRIOS_MEMLOADER_ERR_INVALID_PARAM;
+    }
+    *out_memfd = -1;
+
+    const uint8_t *code = NULL;
+    size_t code_len = 0;
+    if (alrios_arapp_v2_verify_and_get_section(
+            image, image_len, ARAPP_SEC_CODE, ed25519_pubkey, &code, &code_len) != 0 ||
+        !code || code_len == 0) {
+        return ALRIOS_MEMLOADER_ERR_ELF_HASH_MISMATCH;
+    }
+
+    int fd = alrios_memfd_create_sealed("alrios_app", code, code_len);
+    if (fd < 0) {
+        return fd;
+    }
+    *out_memfd = fd;
+    return ALRIOS_MEMLOADER_OK;
 }
