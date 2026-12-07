@@ -61,3 +61,7 @@ target_include_directories(test_issue10_arapp_standard PRIVATE
 )
 target_link_libraries(test_issue10_arapp_standard PRIVATE armanifest OpenSSL::Crypto)
 add_test(NAME issue10_arapp_standard COMMAND test_issue10_arapp_standard)
+add_executable(test_issue7_arapp_v2_memfd test_issue7_arapp_v2_memfd.c)
+target_include_directories(test_issue7_arapp_v2_memfd PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(test_issue7_arapp_v2_memfd PRIVATE armemloader arpackage OpenSSL::Crypto)
+add_test(NAME issue7_arapp_v2_memfd COMMAND test_issue7_arapp_v2_memfd)

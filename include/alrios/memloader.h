@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <openssl/evp.h>
 
 #define ALRIOS_MEMLOADER_OK                 0
 #define ALRIOS_MEMLOADER_ERR_INVALID_PARAM -101
@@ -35,6 +36,8 @@
 #define ALRIOS_MEMLOADER_ERR_EXEC_FAIL     -116
 
 int alrios_memfd_create_sealed(const char *name, const uint8_t *payload, size_t size);
+int alrios_memfd_fexecve(int memfd, char *const argv[], char *const envp[]);
+int alrios_memloader_stage_verified_code(const uint8_t *image, size_t image_len, EVP_PKEY *ed25519_pubkey, int *out_memfd);
 int alrios_memloader_run(const uint8_t *arapp_stream, size_t stream_len, const uint8_t key[32], char *const argv[], char *const envp[]);
 
 #endif /* ALRIOS_MEMLOADER_H */
