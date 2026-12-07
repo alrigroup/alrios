@@ -310,7 +310,12 @@ alrios_pic(arvault_legacy)
 target_include_directories(arvault_legacy PUBLIC "${ALRIOS_PUBLIC_INCLUDE_DIR}" "${ALRIOS_CORE_DIR}")
 target_link_libraries(arvault_legacy PUBLIC arvault)
 
-add_library(arsupervisor STATIC daemons/supervisor/context.c daemons/supervisor/loader.c platform/core/ar_path.c)
+add_library(arsupervisor STATIC
+    daemons/supervisor/context.c
+    daemons/supervisor/loader.c
+    daemons/supervisor/watchdog.c
+    platform/core/ar_path.c
+)
 alrios_pic(arsupervisor)
 target_include_directories(arsupervisor PUBLIC
     "${ALRIOS_PUBLIC_INCLUDE_DIR}"

@@ -132,17 +132,14 @@ static volatile int running = 1;
 static int policy_initialized = 0;
 
 #ifndef _WIN32
-#include <sys/wait.h>
-#include <errno.h>
+static volatile sig_atomic_t sigchld_pending = 0;
 static void handle_sigchld(int sig) {
   (void)sig;
-  int saved_errno = errno;
-  pid_t pid;
-  int status;
-  while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
-    /* Auto-reap any finished child processes to prevent defunct zombies */
-  }
-  errno = saved_errno;
+  /*
+   * Defer waitpid() to loader_reap_apps() so exit status, signal, and
+   * non-blocking stdout/stderr pipes are drained and logged before reaping.
+   */
+  sigchld_pending = 1;
 }
 #endif
 
@@ -370,8 +367,13 @@ int main(void) {
   alri_printf("\n");
 
   while (running) {
+#ifndef _WIN32
+    if (sigchld_pending) {
+      sigchld_pending = 0;
+    }
+#endif
     loader_reap_apps();
-    ar_sleep_ms(500);
+    ar_sleep_ms(100);
   }
 
   alri_printf("\n  " DIM "◇" RST " Shutting down...\n");
