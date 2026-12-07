@@ -23,6 +23,10 @@ add_library(armanifest STATIC
 alrios_pic(armanifest)
 target_include_directories(armanifest PUBLIC libraries/manifest "${ALRIOS_PUBLIC_INCLUDE_DIR}")
 target_link_libraries(armanifest PUBLIC OpenSSL::Crypto)
+    libraries/manifest/arapp_aot.c
+)
+alrios_pic(armanifest)
+target_include_directories(armanifest PUBLIC libraries/manifest "${ALRIOS_PUBLIC_INCLUDE_DIR}")
 
 add_library(arhal_isolation STATIC platform/hal/isolation.c)
 alrios_pic(arhal_isolation)
