@@ -56,6 +56,10 @@ int  ar_supervisor_status_app(ar_supervisor_context_t *ctx, const char *name, ch
 int  ar_supervisor_power_reload(ar_supervisor_context_t *ctx);
 int  ar_supervisor_refresh(ar_supervisor_context_t *ctx);
 void ar_supervisor_reap_apps(ar_supervisor_context_t *ctx);
+int  ar_supervisor_verify_entrypoint_sha256(
+    const char *app_dir,
+    const char *entry,
+    const char *package_path);
 
 /* Scanning */
 void ar_supervisor_scan(ar_supervisor_context_t *ctx, const char *apps_dir);

@@ -48,6 +48,9 @@ zip_reader_t *zip_reader_open(const char *path);
 int           zip_reader_count(zip_reader_t *z);
 int           zip_reader_entry(zip_reader_t *z, int idx, zip_entry_t *out);
 int           zip_reader_extract(zip_reader_t *z, int idx, const char *outdir);
+int           zip_reader_read_entry_cb(zip_reader_t *z, int idx,
+                                       int (*cb)(const void *data, size_t len, void *ctx),
+                                       void *ctx);
 void          zip_reader_close(zip_reader_t *z);
 
 /* Open for reading, validates .arapp header, skips it */
