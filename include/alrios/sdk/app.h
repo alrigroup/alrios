@@ -139,6 +139,44 @@ void *ar_app_get_user_data(const ar_app_context_t *ctx);
 const char *ar_app_get_storage_path(const ar_app_context_t *ctx);
 int ar_app_get_storage_path_buf(const ar_app_context_t *ctx, char *out_buf, size_t buf_size);
 
+/* Isolated App Data API (Issue #11): openat2 RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS */
+#define AR_APP_DATA_ENTRY_VERSION 1U
+
+typedef struct ar_app_data_entry {
+    uint32_t struct_version;
+    uint32_t struct_size;
+    char     name[256];
+    uint8_t  is_dir;
+    uint64_t size;
+} ar_app_data_entry_t;
+
+int ar_app_context_set_data_root(ar_app_context_t *ctx, const char *root_path);
+int ar_app_context_set_data_dirfd(ar_app_context_t *ctx, int dirfd);
+
+int ar_app_data_mkdir(ar_app_context_t *ctx, const char *rel_path, int recursive);
+int ar_app_data_open(ar_app_context_t *ctx, const char *rel_path, int flags, uint32_t mode);
+int ar_app_data_read(
+    ar_app_context_t *ctx,
+    const char *rel_path,
+    void *out_buf,
+    size_t buf_size,
+    size_t *out_bytes_read
+);
+int ar_app_data_write(
+    ar_app_context_t *ctx,
+    const char *rel_path,
+    const void *data,
+    size_t len
+);
+int ar_app_data_delete(ar_app_context_t *ctx, const char *rel_path, int recursive);
+int ar_app_data_list(
+    ar_app_context_t *ctx,
+    const char *rel_path,
+    ar_app_data_entry_t *out_entries,
+    size_t max_entries,
+    size_t *out_count
+);
+
 /* Vault / Secret API: reads through sealed memfd / vault context */
 int ar_app_get_secret(
     const ar_app_context_t *ctx,

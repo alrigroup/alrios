@@ -1,0 +1,4 @@
+add_executable(test_issue11_app_data test_issue11_app_data.c)
+target_include_directories(test_issue11_app_data PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(test_issue11_app_data PRIVATE arsdk_app)
+add_test(NAME issue11_app_data COMMAND test_issue11_app_data)
