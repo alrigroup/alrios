@@ -12,6 +12,7 @@
 #endif
 
 #include "alrios/sandbox/mounts.h"
+#include "alrios/sandbox_defs.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -389,4 +390,46 @@ int alrios_mount_setup_app_mounts(const char *app_id,
     }
 
     return ALRIOS_MOUNT_OK;
+}
+
+int alrios_sandbox_verify_proc_hidepid(void) {
+    FILE *fp = fopen("/proc/mounts", "r");
+    if (!fp) {
+        return -1;
+    }
+
+    char line[4096];
+    int found_proc = 0;
+    int has_hidepid2 = 0;
+
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        char *saveptr = NULL;
+        char *fs_spec = strtok_r(line, " \t\n", &saveptr);
+        char *mount_point = strtok_r(NULL, " \t\n", &saveptr);
+        char *fs_type = strtok_r(NULL, " \t\n", &saveptr);
+        char *opts = strtok_r(NULL, " \t\n", &saveptr);
+
+        (void)fs_spec;
+        if (!mount_point || !fs_type || !opts) {
+            continue;
+        }
+        if (strcmp(mount_point, "/proc") == 0 && strcmp(fs_type, "proc") == 0) {
+            found_proc = 1;
+            char *opt_save = NULL;
+            for (char *tok = strtok_r(opts, ",", &opt_save);
+                 tok != NULL;
+                 tok = strtok_r(NULL, ",", &opt_save)) {
+                if (strcmp(tok, "hidepid=2") == 0 || strcmp(tok, "hidepid=invisible") == 0) {
+                    has_hidepid2 = 1;
+                    break;
+                }
+            }
+        }
+    }
+
+    (void)fclose(fp);
+    if (!found_proc) {
+        return -1;
+    }
+    return has_hidepid2 ? 1 : 0;
 }
