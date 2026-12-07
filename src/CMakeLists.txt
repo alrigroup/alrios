@@ -255,6 +255,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         libraries/sandbox/seccomp_filter.c
         libraries/sandbox/cgroups_init.c
         libraries/sandbox/ns_unshare.c
+        libraries/sandbox/egress_firewall.c
     )
     alrios_pic(arsandbox_linux)
     target_include_directories(arsandbox_linux PUBLIC "${ALRIOS_PUBLIC_INCLUDE_DIR}" "${ALRIOS_HAL_INCLUDE_DIR}")
