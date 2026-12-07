@@ -10,7 +10,15 @@ target_link_libraries(test_issue6_entrypoint_sha256 PRIVATE
     OpenSSL::Crypto
 )
 add_test(NAME issue6_entrypoint_sha256 COMMAND test_issue6_entrypoint_sha256)
+add_executable(test_issue15_crasher test_issue15_crasher.c)
+set_target_properties(test_issue15_crasher PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
+)
 add_executable(test_issue15_crash_watchdog test_issue15_crash_watchdog.c)
+add_dependencies(test_issue15_crash_watchdog test_issue15_crasher)
+target_compile_definitions(test_issue15_crash_watchdog PRIVATE
+    TEST_ISSUE15_CRASHER_PATH="$<TARGET_FILE:test_issue15_crasher>"
+)
 target_include_directories(test_issue15_crash_watchdog PRIVATE
     "${CMAKE_SOURCE_DIR}/include"
     "${CMAKE_SOURCE_DIR}/src/libraries/manifest"
