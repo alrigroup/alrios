@@ -126,6 +126,7 @@ add_library(arcrypto STATIC
     libraries/crypto/ml_dsa_65.c
     libraries/crypto/ml_kem_768.c
     libraries/crypto/aes_gcm.c
+    libraries/crypto/pqc_policy.c
 )
 alrios_pic(arcrypto)
 target_include_directories(arcrypto PUBLIC "${ALRIOS_PUBLIC_INCLUDE_DIR}")

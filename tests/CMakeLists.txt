@@ -83,3 +83,7 @@ target_include_directories(test_issue16_compat PRIVATE
 )
 target_link_libraries(test_issue16_compat PRIVATE arpolicy armanifest)
 add_test(NAME issue16_compat COMMAND test_issue16_compat)
+add_executable(test_issue17_pqc test_issue17_pqc.c)
+target_include_directories(test_issue17_pqc PRIVATE "${CMAKE_SOURCE_DIR}/include")
+target_link_libraries(test_issue17_pqc PRIVATE arpolicy arcrypto OpenSSL::Crypto)
+add_test(NAME issue17_pqc COMMAND test_issue17_pqc)
