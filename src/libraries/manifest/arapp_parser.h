@@ -74,6 +74,7 @@ typedef struct {
 } ar_build_config_t;
 
 typedef struct {
+    int  target_spec_version;
     char name[AR_APP_NAME_MAX];
     char version[AR_APP_VERSION_MAX];
     char bin[AR_FILE_PATH_MAX];        /* output filename for packager */

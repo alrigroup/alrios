@@ -9,6 +9,7 @@
 #include "arapp_parser.h"
 #include <string.h>
 #include <stdio.h>
+#include <ctype.h>
 
 #ifdef _WIN32
     #include <windows.h>
@@ -150,7 +151,17 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
         if (*p != ':') return -1;
         p++;
 
-        if (strcmp(key, "name") == 0) {
+        if (strcmp(key, "target_spec_version") == 0) {
+            p = skip_ws(p);
+            if (!p || !isdigit((unsigned char)*p)) return -1;
+            long v = 0;
+            while (isdigit((unsigned char)*p)) {
+                v = v * 10L + (*p - '0');
+                if (v > 10000L) return -1;
+                p++;
+            }
+            out->target_spec_version = (int)v;
+        } else if (strcmp(key, "name") == 0) {
             p = parse_string(p, out->name, AR_APP_NAME_MAX);
             if (!p) return -1;
         } else if (strcmp(key, "version") == 0) {
