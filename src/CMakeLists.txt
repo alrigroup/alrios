@@ -16,9 +16,13 @@ add_library(ararchive STATIC libraries/archive/zip.c)
 alrios_pic(ararchive)
 target_include_directories(ararchive PUBLIC libraries/archive)
 
-add_library(armanifest STATIC libraries/manifest/arapp_parser.c)
+add_library(armanifest STATIC
+    libraries/manifest/arapp_parser.c
+    libraries/manifest/arapp_standard.c
+)
 alrios_pic(armanifest)
-target_include_directories(armanifest PUBLIC libraries/manifest)
+target_include_directories(armanifest PUBLIC libraries/manifest "${ALRIOS_PUBLIC_INCLUDE_DIR}")
+target_link_libraries(armanifest PUBLIC OpenSSL::Crypto)
 
 add_library(arhal_isolation STATIC platform/hal/isolation.c)
 alrios_pic(arhal_isolation)
