@@ -220,6 +220,7 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
         p++;
 
         if (strcmp(key, "spec_version") == 0) {
+        if (strcmp(key, "target_spec_version") == 0) {
             p = skip_ws(p);
             if (!p || !isdigit((unsigned char)*p)) return -1;
             long v = 0;
@@ -229,6 +230,7 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 p++;
             }
             out->spec_version = (int)v;
+            out->target_spec_version = (int)v;
         } else if (strcmp(key, "name") == 0) {
             p = parse_string(p, out->name, AR_APP_NAME_MAX);
             if (!p) return -1;
