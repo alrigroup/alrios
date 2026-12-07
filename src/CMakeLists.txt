@@ -131,7 +131,10 @@ alrios_pic(arcrypto)
 target_include_directories(arcrypto PUBLIC "${ALRIOS_PUBLIC_INCLUDE_DIR}")
 target_link_libraries(arcrypto PUBLIC OpenSSL::Crypto)
 
-add_library(arpolicy STATIC libraries/policy/profiles.c)
+add_library(arpolicy STATIC
+    libraries/policy/profiles.c
+    libraries/policy/compat.c
+)
 alrios_pic(arpolicy)
 target_include_directories(arpolicy PUBLIC "${ALRIOS_PUBLIC_INCLUDE_DIR}")
 target_link_libraries(arpolicy PUBLIC arcrypto)
