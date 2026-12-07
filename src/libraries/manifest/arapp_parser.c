@@ -202,6 +202,26 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (out->requires_count >= AR_MAX_REQUIRES) break;
             }
         }
+        else if (strcmp(key, "permissions") == 0) {
+            p = skip_ws(p);
+            if (!p || *p != '[') return -1;
+            p++;
+            while (*p) {
+                p = skip_ws(p);
+                if (!p) return -1;
+                if (*p == ']') { p++; break; }
+                if (*p == ',') { p++; continue; }
+                char perm[256];
+                p = parse_string(p, perm, sizeof(perm));
+                if (!p) return -1;
+                if (strncmp(perm, "ipc:call:", 9) == 0 && perm[9] != '\0') {
+                    if (out->ipc_call_count >= AR_MAX_IPC_CALLS) return -1;
+                    int sn = snprintf(out->ipc_calls[out->ipc_call_count], AR_IPC_SERVICE_MAX, "%s", perm + 9);
+                    if (sn < 0 || sn >= AR_IPC_SERVICE_MAX) return -1;
+                    out->ipc_call_count++;
+                }
+            }
+        }
         else if (strcmp(key, "platforms") == 0) {
             p = skip_ws(p);
             if (!p) return -1;
