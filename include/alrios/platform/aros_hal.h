@@ -23,6 +23,24 @@ int ar_file_exists(const char *path);
 #define AR_PROCESS_FLAG_CLOSE_EXTRA_FDS   (1U << 4)
 #define AR_PROCESS_FLAG_NO_NEW_PRIVS      (1U << 5)
 #define AR_PROCESS_FLAG_RAW_FD            (1U << 6)
+#define AR_PROCESS_FLAG_NO_DUMPABLE       (1U << 7)
+
+#define AR_PROCESS_ISOLATION_ABI_VERSION  1U
+
+typedef struct ar_process_isolation_opts {
+    uint32_t struct_version;
+    uint32_t struct_size;
+    unsigned long uid;
+    unsigned long gid;
+    const char *const *landlock_rx_roots;
+    size_t landlock_rx_count;
+    const char *const *landlock_rw_roots;
+    size_t landlock_rw_count;
+    int require_landlock;
+    int enable_seccomp;
+    int drop_privileges_if_root;
+    int (*apply_seccomp_fn)(void);
+} ar_process_isolation_opts_t;
 
 #define AR_PROCESS_SIGNAL_TERM 1
 #define AR_PROCESS_SIGNAL_KILL 2
@@ -53,6 +71,14 @@ int ar_process_spawn_fd(int executable_fd,
                         char *const argv[],
                         char *const envp[],
                         unsigned int flags);
+int ar_process_spawn_isolated(const char *path,
+                              char *const argv[],
+                              char *const envp[],
+                              const char *working_directory,
+                              unsigned int flags,
+                              int stdout_fd,
+                              int stderr_fd,
+                              const ar_process_isolation_opts_t *isolation);
 int ar_process_run_callback(int (*callback)(void *), void *arg);
 int ar_process_wait(int pid);
 int ar_process_wait_raw(int pid, int *status);
@@ -108,6 +134,11 @@ int  ar_fs_restrict_to_paths(const char *const *read_roots,
                             size_t read_count,
                             const char *const *write_roots,
                             size_t write_count);
+int  ar_fs_restrict_app(const char *const *rx_roots,
+                        size_t rx_count,
+                        const char *const *rw_noexec_roots,
+                        size_t rw_count,
+                        int fail_if_unsupported);
 
 int  ar_process_enable_noexec_confinement(void);
 

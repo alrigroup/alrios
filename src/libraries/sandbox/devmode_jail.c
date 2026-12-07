@@ -372,6 +372,9 @@ int alrios_devmode_jail_apply_namespaces(
 
 int alrios_devmode_jail_apply_seccomp(void) {
 #ifdef __linux__
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+        return ALRIOS_DEVMODE_JAIL_ERR_SECCOMP;
+    }
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
         return ALRIOS_DEVMODE_JAIL_ERR_SECCOMP;
     }
@@ -393,6 +396,15 @@ int alrios_devmode_jail_apply_seccomp(void) {
 
         /* BLACKLISTED HIGH HAZARD SYSCALLS (Instant Kill -> SIGSYS) */
         BPF_JUMP(BPF_JMP | BPF_K | BPF_JEQ, SYS_ptrace, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+
+        BPF_JUMP(BPF_JMP | BPF_K | BPF_JEQ, SYS_process_vm_readv, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+
+        BPF_JUMP(BPF_JMP | BPF_K | BPF_JEQ, SYS_process_vm_writev, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+
+        BPF_JUMP(BPF_JMP | BPF_K | BPF_JEQ, SYS_unshare, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
 
         BPF_JUMP(BPF_JMP | BPF_K | BPF_JEQ, SYS_reboot, 0, 1),
