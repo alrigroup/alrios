@@ -11,6 +11,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 int ar_file_create(const char *directory, const char *filename, const char *content);
 int ar_file_delete(const char *path);
@@ -173,5 +174,42 @@ int     ar_poll_mod(ArPoll *p, int fd, int events);
 void    ar_poll_remove(ArPoll *p, int fd);
 int     ar_poll_wait(ArPoll *p, ArPollEvent *events, int max_events, int timeout_ms);
 void    ar_poll_destroy(ArPoll *p);
+
+/* SPEC-01: Extensões da AROS HAL (Zero-Copy, Concorrência, EventFD, MemFD, kTLS/ALPN) */
+#define AROS_HAL_IO_ABI_VERSION 1U
+
+typedef struct ar_iovec {
+    const void *iov_base;
+    size_t      iov_len;
+} ar_iovec_t;
+
+/* Concorrência e Sockets Avançados */
+int     ar_cpu_online_count(void);
+int     ar_socket_reuseport(int fd, int enable);
+int     ar_socket_set_nodelay(int fd, int enable);
+int     ar_socket_set_cork(int fd, int enable);
+ssize_t ar_socket_writev(int fd, const ar_iovec_t *iov, int iovcnt);
+ssize_t ar_socket_sendfile(int out_fd, int in_fd, uint64_t *offset, size_t count);
+
+/* Event Notification (acordar ArPoll a partir de Business Workers sem busy-wait) */
+int     ar_eventfd_create(void);
+int     ar_eventfd_notify(int evfd);
+int     ar_eventfd_drain(int evfd);
+
+/* Memória Compartilhada Imutável Selada no Kernel (Opção C Zero-Copy) */
+#define AR_MEMFD_SEAL_ALL_IMMUTABLE 0x01U
+int     ar_memfd_create_sealed(const char *name, const void *data, size_t len);
+int     ar_memfd_verify_immutable(int fd, uint64_t *out_size);
+
+/* TLS Moderno: ALPN (HTTP/2), kTLS + Zero-Copy SSL_sendfile */
+int     ar_ssl_ctx_enable_ktls(void *ctx);
+int     ar_ssl_ctx_set_alpn_server(void *ctx, const uint8_t *protos, size_t protos_len);
+void    ar_ssl_get_alpn_selected(void *ssl, const uint8_t **out_proto, size_t *out_len);
+int     ar_ssl_ktls_send_active(void *ssl);
+ssize_t ar_ssl_sendfile(void *ssl, int in_fd, uint64_t offset, size_t count);
+
+/* Extensões D2: Peer IP & Positioned Read */
+int     ar_socket_get_peer_ip(int fd, char *out_ip, size_t cap);
+ssize_t ar_fd_pread(int fd, void *buf, size_t count, uint64_t offset);
 
 #endif

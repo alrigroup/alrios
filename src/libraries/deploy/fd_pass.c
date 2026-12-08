@@ -89,9 +89,13 @@ int alrios_recv_live_fd(int unix_sock) {
     msg.msg_control = control_un.control;
     msg.msg_controllen = sizeof(control_un.control);
 
+    int recv_flags = 0;
+#ifdef MSG_CMSG_CLOEXEC
+    recv_flags |= MSG_CMSG_CLOEXEC;
+#endif
     ssize_t recvd = 0;
     do {
-        recvd = recvmsg(unix_sock, &msg, 0);
+        recvd = recvmsg(unix_sock, &msg, recv_flags);
     } while (recvd < 0 && errno == EINTR);
 
     if (recvd <= 0) {
@@ -100,6 +104,15 @@ int alrios_recv_live_fd(int unix_sock) {
 
     /* Check MSG_CTRUNC or MSG_TRUNC */
     if ((msg.msg_flags & MSG_CTRUNC) || (msg.msg_flags & MSG_TRUNC)) {
+        for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c != NULL; c = CMSG_NXTHDR(&msg, c)) {
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                size_t n = (c->cmsg_len >= CMSG_LEN(0)) ? ((c->cmsg_len - CMSG_LEN(0)) / sizeof(int)) : 0;
+                const int *fds = (const int *)CMSG_DATA(c);
+                for (size_t i = 0; i < n; i++) {
+                    if (fds[i] >= 0) close(fds[i]);
+                }
+            }
+        }
         return -2;
     }
 
@@ -107,7 +120,17 @@ int alrios_recv_live_fd(int unix_sock) {
     if (!cmptr ||
         cmptr->cmsg_level != SOL_SOCKET ||
         cmptr->cmsg_type != SCM_RIGHTS ||
-        cmptr->cmsg_len < CMSG_LEN(sizeof(int))) {
+        cmptr->cmsg_len != CMSG_LEN(sizeof(int)) ||
+        CMSG_NXTHDR(&msg, cmptr) != NULL) {
+        for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c != NULL; c = CMSG_NXTHDR(&msg, c)) {
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                size_t n = (c->cmsg_len >= CMSG_LEN(0)) ? ((c->cmsg_len - CMSG_LEN(0)) / sizeof(int)) : 0;
+                const int *fds = (const int *)CMSG_DATA(c);
+                for (size_t i = 0; i < n; i++) {
+                    if (fds[i] >= 0) close(fds[i]);
+                }
+            }
+        }
         return -2;
     }
 
@@ -116,6 +139,15 @@ int alrios_recv_live_fd(int unix_sock) {
     if (received_fd < 0) {
         return -2;
     }
+
+#ifndef MSG_CMSG_CLOEXEC
+    {
+        int fd_flags = fcntl(received_fd, F_GETFD);
+        if (fd_flags >= 0) {
+            (void)fcntl(received_fd, F_SETFD, fd_flags | FD_CLOEXEC);
+        }
+    }
+#endif
 
     return received_fd;
 }

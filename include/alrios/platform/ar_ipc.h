@@ -110,4 +110,58 @@ int ar_ipc_unix_accept_authenticated(
     uint32_t *out_peer_pid
 );
 
+/* SPEC-02: Protocolo IPC Zero-Copy (memfd) & Upstreams AF_UNIX */
+#define IPC_REGISTER_MEMFD  0x28
+#define IPC_REGISTER_UNIX   0x29
+
+#define AR_IPC_MEMFD_ABI_VERSION 1U
+#define AR_IPC_MEMFD_MAX_SLICES  128U
+
+/* Políticas de cache das fatias servidas diretamente pelo ARWS via sendfile() */
+#define AR_MEMFD_CACHE_NO_STORE  0U
+#define AR_MEMFD_CACHE_NO_CACHE  1U /* Envia ETag pré-computado + suporta 304 Not Modified */
+#define AR_MEMFD_CACHE_IMMUTABLE 2U /* public, max-age=31536000, immutable */
+
+#pragma pack(push, 1)
+typedef struct ar_ipc_memfd_slice {
+    char     route_path[128];
+    char     content_type[64];
+    uint64_t offset;
+    uint64_t size;
+    uint32_t crc32;
+    uint8_t  cache_policy;
+    uint8_t  is_notfound_fallback;
+    uint16_t reserved;
+} ar_ipc_memfd_slice_t;
+
+typedef struct ar_ipc_memfd_manifest {
+    uint32_t struct_version;
+    uint32_t struct_size;
+    char     app_name[64];
+    char     route_host[128];
+    char     route_mode[16];
+    char     rate_limit[32];
+    uint64_t total_memfd_size;
+    uint32_t slice_count;
+    uint32_t flags;
+    ar_ipc_memfd_slice_t slices[AR_IPC_MEMFD_MAX_SLICES];
+} ar_ipc_memfd_manifest_t;
+
+typedef struct ar_ipc_unix_upstream_reg {
+    uint32_t struct_version;
+    uint32_t struct_size;
+    char     app_name[64];
+    char     route_prefix[128];
+    char     route_host[128];
+    char     route_mode[16];
+    char     methods[32];       /* Ex: "*" ou "GET,HEAD,POST" */
+    char     unix_sock_path[108];
+    char     rate_limit[32];
+} ar_ipc_unix_upstream_reg_t;
+#pragma pack(pop)
+
+_Static_assert(sizeof(ar_ipc_memfd_slice_t) == 216, "ar_ipc_memfd_slice_t ABI drift");
+_Static_assert(sizeof(ar_ipc_memfd_manifest_t) == 27912, "ar_ipc_memfd_manifest_t ABI drift");
+_Static_assert(sizeof(ar_ipc_unix_upstream_reg_t) == 516, "ar_ipc_unix_upstream_reg_t ABI drift");
+
 #endif
