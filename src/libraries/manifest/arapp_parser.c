@@ -219,7 +219,10 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
         if (*p != ':') return -1;
         p++;
 
-        if (strcmp(key, "spec_version") == 0 || strcmp(key, "target_spec_version") == 0) {
+        if (strcmp(key, "alrios_minimal_target") == 0 ||
+            strcmp(key, "spec_version") == 0 ||
+            strcmp(key, "target_spec_version") == 0) {
+            int is_minimal = (strcmp(key, "alrios_minimal_target") == 0);
             int is_target = (strcmp(key, "target_spec_version") == 0);
             p = skip_ws(p);
             if (!p || !isdigit((unsigned char)*p)) return -1;
@@ -229,7 +232,10 @@ int ar_manifest_parse(const char *json, ar_app_manifest_t *out) {
                 if (v > 10000L) return -1;
                 p++;
             }
-            if (is_target) {
+            if (is_minimal) {
+                out->spec_version = (int)v;
+                out->target_spec_version = (int)v;
+            } else if (is_target) {
                 out->target_spec_version = (int)v;
             } else {
                 out->spec_version = (int)v;
