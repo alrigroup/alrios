@@ -147,6 +147,7 @@ void  ar_mem_free(void *ptr);
 
 void *ar_ssl_ctx_create(int is_server);
 int   ar_ssl_ctx_use_certificate(void *ctx, const char *cert_path, const char *key_path);
+int   ar_ssl_ctx_add_sni_cert(void *ctx, const char *domain, const char *cert_path, const char *key_path);
 void *ar_ssl_new(void *ctx, int fd);
 int   ar_ssl_handshake(void *ssl);
 int   ar_ssl_read(void *ssl, void *buf, int num);

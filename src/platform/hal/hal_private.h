@@ -105,6 +105,7 @@ void os_mem_free(void *ptr);
 
 void *os_ssl_ctx_create(int is_server);
 int os_ssl_ctx_use_certificate(void *ctx, const char *cert_path, const char *key_path);
+int os_ssl_ctx_add_sni_cert(void *ctx, const char *domain, const char *cert_path, const char *key_path);
 void *os_ssl_new(void *ctx, int fd);
 int os_ssl_handshake(void *ssl);
 int os_ssl_read(void *ssl, void *buf, int num);
