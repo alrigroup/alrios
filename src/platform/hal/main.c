@@ -318,6 +318,11 @@ int ar_ssl_ctx_use_certificate(void *ctx, const char *cert_path, const char *key
     return os_ssl_ctx_use_certificate(ctx, cert_path, key_path);
 }
 
+int ar_ssl_ctx_add_sni_cert(void *ctx, const char *domain, const char *cert_path, const char *key_path) {
+    if (!ctx || !domain || !domain[0] || !cert_path || !key_path) return -1;
+    return os_ssl_ctx_add_sni_cert(ctx, domain, cert_path, key_path);
+}
+
 void *ar_ssl_new(void *ctx, int fd) {
     if (!ctx || fd < 0) return NULL;
     return os_ssl_new(ctx, fd);
