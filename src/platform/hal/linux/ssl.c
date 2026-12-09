@@ -101,6 +101,7 @@ int os_ssl_ctx_add_sni_cert(void *ctx, const char *domain, const char *cert_path
         SSL_CTX_free(sni_ctx);
         return -1;
     }
+    SSL_CTX_set_options(sni_ctx, SSL_CTX_get_options(default_ctx));
 
     ar_sni_entry_t *e = &g_sni_entries[g_sni_count++];
     e->default_ctx = default_ctx;
@@ -120,21 +121,41 @@ void *os_ssl_new(void *ctx, int fd) {
 }
 
 int os_ssl_handshake(void *ssl) {
+    if (!ssl) return -1;
     int ret = SSL_accept((SSL *)ssl);
-    if (ret != 1) return -1;
-    return 0;
+    if (ret == 1) return 0;
+    int err = SSL_get_error((SSL *)ssl, ret);
+    if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) {
+        errno = EAGAIN;
+    }
+    return -1;
 }
 
 int os_ssl_read(void *ssl, void *buf, int num) {
+    if (!ssl || !buf || num <= 0) return -1;
     int ret = SSL_read((SSL *)ssl, buf, num);
-    if (ret <= 0) return -1;
-    return ret;
+    if (ret > 0) return ret;
+    int err = SSL_get_error((SSL *)ssl, ret);
+    if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) {
+        errno = EAGAIN;
+        return -EAGAIN;
+    }
+    if (err == SSL_ERROR_ZERO_RETURN) {
+        return 0;
+    }
+    return -1;
 }
 
 int os_ssl_write(void *ssl, const void *buf, int num) {
+    if (!ssl || !buf || num <= 0) return -1;
     int ret = SSL_write((SSL *)ssl, buf, num);
-    if (ret <= 0) return -1;
-    return ret;
+    if (ret > 0) return ret;
+    int err = SSL_get_error((SSL *)ssl, ret);
+    if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) {
+        errno = EAGAIN;
+        return -EAGAIN;
+    }
+    return -1;
 }
 
 void os_ssl_free(void *ssl) {
