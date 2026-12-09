@@ -45,6 +45,15 @@ This repository contains:
 
 ---
 
+## 🔬 Platform Specifications (SPEC-01 / SPEC-02)
+
+The native HAL and IPC bus are extended by two canonical specifications (details in [`DOCS.md`](DOCS.md) §2.2 and §3.2):
+
+- **SPEC-01 — HAL I/O Extensions** (`AROS_HAL_IO_ABI_VERSION = 1`): `ar_iovec_t`, `ar_socket_writev`/`ar_socket_sendfile`, `SO_REUSEPORT`/`TCP_NODELAY`/`TCP_CORK`, eventfd wakeups (`ar_eventfd_*`), sealed immutable `memfd` (`ar_memfd_create_sealed`/`ar_memfd_verify_immutable`), kTLS + ALPN (`ar_ssl_ctx_enable_ktls`, `ar_ssl_ctx_set_alpn_server`, `ar_ssl_get_alpn_selected`, `ar_ssl_sendfile`), plus `ar_socket_get_peer_ip` and `ar_fd_pread`.
+- **SPEC-02 — IPC Zero-Copy**: `IPC_REGISTER_MEMFD` (`0x28`) and `IPC_REGISTER_UNIX` (`0x29`) opcodes, sealed `memfd` slice manifests (`ar_ipc_memfd_manifest_t`, up to 128 slices, `AR_MEMFD_CACHE_*` policies) and authenticated `AF_UNIX` upstreams (`ar_ipc_unix_upstream_reg_t`, `ar_ipc_unix_accept_authenticated`).
+
+---
+
 ## 🚀 Instant Installation (1-Click Standalone)
 
 ALRIOS provides sovereign native distributions for both **Linux x64** and **Windows x64**.

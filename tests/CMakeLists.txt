@@ -1,3 +1,8 @@
+# Tests are written with assert(); keep assertions active even in Release
+# builds (CMAKE_C_FLAGS_RELEASE defines NDEBUG). Otherwise -Werror turns the
+# now-unused test variables into build failures and the checks never run.
+add_compile_options(-UNDEBUG)
+
 add_executable(test_issue6_entrypoint_sha256 test_issue6_entrypoint_sha256.c)
 target_include_directories(test_issue6_entrypoint_sha256 PRIVATE
     "${CMAKE_SOURCE_DIR}/include"
