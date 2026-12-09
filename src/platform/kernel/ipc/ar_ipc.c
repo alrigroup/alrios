@@ -243,7 +243,13 @@ int ar_ipc_unix_server_start(const char *sock_path) {
         close(fd);
         return -1;
     }
-    (void)chmod(sock_path, 0666);
+    if (chmod(sock_path, 0600) != 0) {
+        int saved = errno;
+        close(fd);
+        (void)unlink(sock_path);
+        errno = saved;
+        return -1;
+    }
 
     if (listen(fd, 128) != 0) {
         close(fd);

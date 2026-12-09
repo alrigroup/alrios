@@ -6,8 +6,11 @@
  * found in the LICENSE file in the root directory of this source tree
  * and at: https://github.com/alrigroup/licenses
  */
+#include <alrios/platform/aros_hal.h>
 #include "hal_private.h"
 #include <sys/epoll.h>
+#include <sys/eventfd.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -47,24 +50,11 @@ void *os_poll_create(void) {
 }
 
 int os_poll_add(void *p, int fd, int events, void *user_data) {
-    if (!p || fd < 0) return -1;
-    os_poll_instance_t *inst = (os_poll_instance_t *)p;
-
-    pthread_mutex_lock(&inst->lock);
-    if (fd >= inst->map_capacity) {
-        int new_cap = inst->map_capacity * 2;
-        while (fd >= new_cap) new_cap *= 2;
-        void **new_map = (void **)realloc(inst->userdata_map, (size_t)new_cap * sizeof(void *));
-        if (!new_map) {
-            pthread_mutex_unlock(&inst->lock);
-            return -1;
-        }
-        memset(new_map + inst->map_capacity, 0, (size_t)(new_cap - inst->map_capacity) * sizeof(void *));
-        inst->userdata_map = new_map;
-        inst->map_capacity = new_cap;
+    if (!p || fd < 0 || (size_t)fd >= (1U << 20)) {
+        errno = EINVAL;
+        return -1;
     }
-    inst->userdata_map[fd] = user_data;
-    pthread_mutex_unlock(&inst->lock);
+    os_poll_instance_t *inst = (os_poll_instance_t *)p;
 
     struct epoll_event ev;
     memset(&ev, 0, sizeof(ev));
@@ -72,7 +62,39 @@ int os_poll_add(void *p, int fd, int events, void *user_data) {
     if (events & AR_EVENT_WRITE) ev.events |= EPOLLOUT;
     ev.data.fd = fd;
 
-    return epoll_ctl(inst->epfd, EPOLL_CTL_ADD, fd, &ev);
+    pthread_mutex_lock(&inst->lock);
+    if (fd >= inst->map_capacity) {
+        size_t new_cap = (inst->map_capacity > 0) ? (size_t)inst->map_capacity : 64U;
+        while ((size_t)fd >= new_cap) {
+            if (new_cap >= (1U << 20)) {
+                new_cap = (1U << 20);
+                break;
+            }
+            new_cap *= 2U;
+        }
+        if (new_cap > SIZE_MAX / sizeof(void *)) {
+            pthread_mutex_unlock(&inst->lock);
+            errno = ENOMEM;
+            return -1;
+        }
+        void **new_map = (void **)realloc(inst->userdata_map, new_cap * sizeof(void *));
+        if (!new_map) {
+            pthread_mutex_unlock(&inst->lock);
+            return -1;
+        }
+        memset(new_map + inst->map_capacity, 0, (new_cap - (size_t)inst->map_capacity) * sizeof(void *));
+        inst->userdata_map = new_map;
+        inst->map_capacity = (int)new_cap;
+    }
+
+    if (epoll_ctl(inst->epfd, EPOLL_CTL_ADD, fd, &ev) != 0) {
+        pthread_mutex_unlock(&inst->lock);
+        return -1;
+    }
+
+    inst->userdata_map[fd] = user_data;
+    pthread_mutex_unlock(&inst->lock);
+    return 0;
 }
 
 int os_poll_mod(void *p, int fd, int events) {
@@ -131,4 +153,33 @@ void os_poll_destroy(void *p) {
     pthread_mutex_destroy(&inst->lock);
     free(inst->userdata_map);
     free(inst);
+}
+
+int ar_eventfd_create(void) {
+    int fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+    return (fd >= 0) ? fd : -1;
+}
+
+int ar_eventfd_notify(int evfd) {
+    if (evfd < 0) return -1;
+    uint64_t val = 1;
+    ssize_t n;
+    do {
+        n = write(evfd, &val, sizeof(val));
+    } while (n < 0 && errno == EINTR);
+    if (n == (ssize_t)sizeof(val)) return 0;
+    if (n < 0 && errno == EAGAIN) return 0;
+    return -1;
+}
+
+int ar_eventfd_drain(int evfd) {
+    if (evfd < 0) return -1;
+    uint64_t val = 0;
+    ssize_t n;
+    do {
+        n = read(evfd, &val, sizeof(val));
+    } while (n < 0 && errno == EINTR);
+    if (n == (ssize_t)sizeof(val)) return 0;
+    if (n < 0 && errno == EAGAIN) return 0;
+    return -1;
 }

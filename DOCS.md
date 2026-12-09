@@ -67,6 +67,31 @@ src/platform/kernel/
 * **Sincronização & Threads (`ar_thread_*`, `ar_mutex_*`, `ar_cond_*`)**: Primitivas de exclusão mútua e variáveis de condição multiplataforma substituindo espera ativa (*busy-wait*).
 * **Módulos Dinâmicos & SSL (`ar_module_*`, `ar_ssl_*`)**: Abstração para carga de bibliotecas dinâmicas (`dlopen`/`LoadLibraryA`) e canal TLS via OpenSSL.
 
+### 2.2 Extensões SPEC-01 — Zero-Copy, Concorrência, EventFD, MemFD e kTLS/ALPN
+
+A ABI `AROS_HAL_IO_ABI_VERSION` (1) estende a HAL unificada com primitivas de I/O de alto desempenho, mantendo o isolamento: nenhum consumidor chama `socket`/`sendfile`/`memfd_create`/`setsockopt` diretamente.
+
+| API | Descrição |
+|---|---|
+| `int ar_cpu_online_count(void)` | Número de CPUs online (dimensiona pools *shared-nothing*). |
+| `int ar_socket_reuseport(int fd, int enable)` | Habilita `SO_REUSEPORT` (um listener por worker). |
+| `int ar_socket_set_nodelay(int fd, int enable)` | Liga/desliga `TCP_NODELAY` (latência sub-ms). |
+| `int ar_socket_set_cork(int fd, int enable)` | Coalescência de escrita via `TCP_CORK`. |
+| `ssize_t ar_socket_writev(int fd, const ar_iovec_t *iov, int iovcnt)` | Escrita vetorial (`writev`) sobre `ar_iovec_t`. |
+| `ssize_t ar_socket_sendfile(int out_fd, int in_fd, uint64_t *offset, size_t count)` | Envio zero-copy de arquivo/memfd para socket. |
+| `int ar_eventfd_create(void)` / `ar_eventfd_notify(int)` / `ar_eventfd_drain(int)` | Notificação de workers para acordar o `ArPoll` sem *busy-wait*. |
+| `int ar_memfd_create_sealed(const char *name, const void *data, size_t len)` | Cria memfd selado imutável (`F_SEAL_*`) já populado com os dados. |
+| `int ar_memfd_verify_immutable(int fd, uint64_t *out_size)` | Verifica os selos de imutabilidade e devolve o tamanho. |
+| `int ar_ssl_ctx_enable_ktls(void *ctx)` | Habilita kTLS no `SSL_CTX`. |
+| `int ar_ssl_ctx_set_alpn_server(void *ctx, const uint8_t *protos, size_t protos_len)` | Configura a lista ALPN do servidor (ex.: `h2`, `http/1.1`). |
+| `void ar_ssl_get_alpn_selected(void *ssl, const uint8_t **out_proto, size_t *out_len)` | Recupera o protocolo ALPN negociado. |
+| `int ar_ssl_ktls_send_active(void *ssl)` | Indica se o envio kTLS está ativo. |
+| `ssize_t ar_ssl_sendfile(void *ssl, int in_fd, uint64_t offset, size_t count)` | `SSL_sendfile` zero-copy (com fallback seguro). |
+| `int ar_socket_get_peer_ip(int fd, char *out_ip, size_t cap)` | Resolve o IP do par (IPv4/IPv6) sem `getpeername` cru. |
+| `ssize_t ar_fd_pread(int fd, void *buf, size_t count, uint64_t offset)` | Leitura posicionada (`pread`) sem mover o offset do fd. |
+
+O tipo `ar_iovec_t { const void *iov_base; size_t iov_len; }` é a representação canônica de vetores de I/O na HAL.
+
 ---
 
 ## 3. Barramento de Comunicação Inter-Processos (IPC)
@@ -101,6 +126,30 @@ Cada quadro IPC transmitido pelo barramento obedece estritamente ao cabeçalho c
   * `0x14` (`IPC_CTL_LIST`): Inventário de pacotes instalados.
   * `0x15` (`IPC_CTL_POWER_OFF`): Desligamento gracioso do supervisor.
 * **Bytes 5 em diante:** Carga útil estruturada (dados seriais C ou JSON seguro).
+
+### 3.2 SPEC-02 — IPC Zero-Copy (memfd) e Upstreams AF_UNIX
+
+A SPEC-02 adiciona dois opcodes de registro ao barramento, permitindo que um serviço entregue conteúdo estático já selado no kernel (`memfd`) ou registre um upstream `AF_UNIX`, sem copiar o corpo pela via tradicional.
+
+| Constante / API | Valor | Descrição |
+|---|---|---|
+| `IPC_REGISTER_MEMFD` | `0x28` | Registra um app cujo corpo é um `memfd` selado (descritor passado por `SCM_RIGHTS`). |
+| `IPC_REGISTER_UNIX` | `0x29` | Registra um upstream `AF_UNIX` para proxy de streaming. |
+| `AR_IPC_MEMFD_ABI_VERSION` | `1` | Versão da ABI das estruturas `memfd`. |
+| `AR_IPC_MEMFD_MAX_SLICES` | `128` | Número máximo de fatias por manifesto. |
+| `AR_MEMFD_CACHE_NO_STORE` | `0` | Não armazena em cache. |
+| `AR_MEMFD_CACHE_NO_CACHE` | `1` | Envia `ETag` pré-computado e responde `304 Not Modified`. |
+| `AR_MEMFD_CACHE_IMMUTABLE` | `2` | `public, max-age=31536000, immutable`. |
+
+Estruturas empacotadas (`#pragma pack(1)`, com `_Static_assert` de ABI):
+
+| Estrutura | Tamanho | Campos principais |
+|---|---|---|
+| `ar_ipc_memfd_slice_t` | `216` B | `route_path[128]`, `content_type[64]`, `offset`, `size`, `crc32`, `cache_policy`, `is_notfound_fallback`. |
+| `ar_ipc_memfd_manifest_t` | `27912` B | `app_name`, `route_host`, `route_mode`, `rate_limit`, `total_memfd_size`, `slice_count`, `slices[128]`. |
+| `ar_ipc_unix_upstream_reg_t` | `516` B | `app_name`, `route_prefix`, `route_host`, `route_mode`, `methods`, `unix_sock_path[108]`, `rate_limit`. |
+
+`int ar_ipc_unix_accept_authenticated(int listen_fd, int *out_fd, uint32_t *out_peer_pid)` aceita conexões `AF_UNIX` autenticadas (`SO_PEERCRED`), devolvendo o descritor e o PID do par.
 
 ---
 

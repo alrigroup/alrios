@@ -1,3 +1,8 @@
+# Tests are written with assert(); keep assertions active even in Release
+# builds (CMAKE_C_FLAGS_RELEASE defines NDEBUG). Otherwise -Werror turns the
+# now-unused test variables into build failures and the checks never run.
+add_compile_options(-UNDEBUG)
+
 add_executable(test_issue6_entrypoint_sha256 test_issue6_entrypoint_sha256.c)
 target_include_directories(test_issue6_entrypoint_sha256 PRIVATE
     "${CMAKE_SOURCE_DIR}/include"
@@ -109,3 +114,10 @@ add_executable(test_issue17_pqc test_issue17_pqc.c)
 target_include_directories(test_issue17_pqc PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(test_issue17_pqc PRIVATE arpolicy arcrypto OpenSSL::Crypto)
 add_test(NAME issue17_pqc COMMAND test_issue17_pqc)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(test_sdd_hal_io test_sdd_hal_io.c)
+    target_include_directories(test_sdd_hal_io PRIVATE "${CMAKE_SOURCE_DIR}/include")
+    target_link_libraries(test_sdd_hal_io PRIVATE arhal OpenSSL::SSL OpenSSL::Crypto pthread)
+    add_test(NAME sdd_hal_io COMMAND test_sdd_hal_io)
+endif()
