@@ -5,10 +5,10 @@
     "title": "ALRIOS",
     "division": "ALRI Development",
     "team": "Core Infrastructure",
-    "version": "0.0.0",
+    "version": "1.0.0",
     "license": "ARGLP",
     "status": "stable",
-    "updated_at": "2026-12-10T02:08:58.000Z",
+    "updated_at": "2026-12-10T22:44:54.000Z",
     "tags": [],
     "lead": "alexsanderalri"
   },
@@ -3216,8 +3216,8 @@
     }
   ],
   "source": {
-    "docs_ref": "8fe5854e2a8b2dcb1e156c1b193e6c2c7f36cb2f",
-    "docs_updated_at": "2026-12-10T02:08:58.000Z",
+    "docs_ref": "b42b7449b71718c90b187f72f2dc3ed6336303d3",
+    "docs_updated_at": "2026-12-10T22:44:54.000Z",
     "ownership": {
       "path": "alri-responsibility.arord",
       "sha256": "c3de3f4d38b7e676ca4670a24590ce452b77fc92fa364cb5d2ca03cb92779a34"
