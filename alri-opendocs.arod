@@ -1,0 +1,3226 @@
+{
+  "schema_version": "1.1.0",
+  "metadata": {
+    "repository": "alrios",
+    "title": "ALRIOS",
+    "division": "ALRI Development",
+    "team": "Core Infrastructure",
+    "version": "0.0.0",
+    "license": "ARGLP",
+    "status": "stable",
+    "updated_at": "2026-12-10T02:08:58.000Z",
+    "tags": [],
+    "lead": "alexsanderalri"
+  },
+  "executive_summary": "Technical documentation for ALRIOS.",
+  "chapters": [
+    {
+      "id": "alrios-core-architecture-technical-reference-manual",
+      "order": 1,
+      "title": "📘 ALRIOS Core Architecture & Technical Reference Manual",
+      "sections": [
+        {
+          "id": "overview",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Documento Canônico: DOCS.md Entidade: ALRI Development (departamento de desenvolvimento da holding alrigroup.com) Classificação: Livro Técnico de Engenharia (Padrão Corporativo) Versão Alvo: v0.2.04-security-hardened Norma de Conformidade: C11 (-std=c11 -Wall -Wextra -Wpedantic -Werror -Wstrict-prototypes -D_POSIX_C_SOURCE=200809L)"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-visao-geral-da-arquitetura",
+          "order": 2,
+          "title": "1. Visão Geral da Arquitetura",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "O ALRIOS é uma plataforma operacional nativa em espaço de usuário (user-space sovereign kernel), Hardware Abstraction Layer (HAL) e orquestrador de microsserviços escrito em padrão estrito ISO C11. Ele provê isolamento, ciclo de vida e supervisão resiliente para a infraestrutura soberana da holding ALRI (arws, ardb, arcdn, arwe, arauth)."
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "                              ┌─────────────────────────────────────────┐\n                              │      Supervisor & Daemon Manager        │\n                              │           (arcore / ctl)                │\n                              └────────────────────┬────────────────────┘\n                                                   │ IPC Frame Protocol (Port 9500 / 9600)\n                              ┌────────────────────▼────────────────────┐\n                              │               HAL Unificado             │\n                              │                (aros_hal.h)             │\n                              └──────────┬───────────────────┬──────────┘\n                                         │                   │\n                     ┌───────────────────▼───────┐   ┌───────▼───────────────────┐\n                     │     POSIX Linux Engine    │   │     Win32 Windows Engine  │\n                     │  (process, socket, sync)  │   │  (process, socket, sync)  │\n                     └───────────────────────────┘   └───────────────────────────┘"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Princípios Arquiteturais Invioláveis:"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Zero Runtime Disk Lookups: Desacoplamento entre empacotamento (.arapp) e execução via staging isolado e cache em memória RAM.",
+                "Hardware Abstraction Layer (HAL): Nenhuma chamada direta ao sistema operacional (fork, execvp, CreateProcessW, pthread_create, socket) fora do escopo de src/platform/hal/. Toda invocação transita por aros_hal.h.",
+                "Comunicação Segura Zero-Trust: Todos os descritores de sockets IPC e de controle impõem timeouts simétricos mandatórios (SO_RCVTIMEO e SO_SNDTIMEO), fechamento atômico FD_CLOEXEC e validação estrita de frames binários.",
+                "Alocação de Memória Segura (Zero-Leak Discipline): Proibição estrita de realocação direta (ptr = realloc(ptr, ...)). Toda alocação dinâmica exige ponteiro intermediário temporário e liberação em profundidade em caso de falha de memória do kernel.",
+                "Eliminação de Primitivas Inseguras: Proibição terminante de sprintf, strcpy, strcat, gets ou scanf. Apenas primitivas delimitadas (snprintf) ou chamadas diretas com vetor de argumentos (execvp) são aceitas."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-hardware-abstraction-layer-arkernel-hal",
+          "order": 3,
+          "title": "2. Hardware Abstraction Layer (ARKernel HAL)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "O ARKernel abstrai integralmente as diferenças de ABI e chamadas de sistema entre plataformas POSIX (Linux) e Windows NT (Win32), expondo uma API C11 consistente."
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "src/platform/kernel/\n├── include/\n│   ├── ar_ipc.h              # Protocolo de quadros e transporte IPC\n│   ├── ar_kernel.h           # Estruturas de controle de processos e subsistemas\n│   └── ar_svc.h              # Definições de supervisor de serviços e daemons\n├── os/\n│   ├── include/\n│   │   └── aros_hal.h        # Declarações públicas unificadas da HAL\n│   ├── linux/                # Implementação nativa Linux (POSIX, epoll/poll, pthreads)\n│   │   ├── file.c, fs.c, memory.c, module.c, poll.c, process.c, socket.c, ssl.c, thread.c, time.c\n│   └── windows/              # Implementação nativa Windows (Win32, IOCP/select, Threads Win32)\n│       ├── file.c, fs.c, memory.c, module.c, poll.c, process.c, socket.c, ssl.c, thread.c, time.c\n└── svc/\n    ├── svc_manager.c         # Gerenciamento de tabela de serviços\n    ├── svc_supervisor.c      # Loop de supervisão com reinicialização exponencial\n    ├── svc_health.c          # Verificação de liveness/healthcheck de processos\n    └── arkernel_main.c       # Ponto de entrada do kernel embarcado"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.1 Subsistemas da HAL"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Processos (ar_process_*): Inicialização em processo isolado, monitoramento sem bloqueio (waitpid com WNOHANG), encerramento gracioso via sinais (SIGTERM -> SIGKILL) e controle de grupos de processos (Job Objects no Windows e Process Groups no Linux).",
+                "Sockets & Rede (ar_socket_*): Sockets não-bloqueantes (O_NONBLOCK), desativação de buffer de Nagle (TCP_NODELAY), reutilização imediata de portas (SO_REUSEADDR) e imunidade contra DoS/Deadlock via configuração estrita de SO_RCVTIMEO e SO_SNDTIMEO.",
+                "Sincronização & Threads (ar_thread_*, ar_mutex_*, ar_cond_*): Primitivas de exclusão mútua e variáveis de condição multiplataforma substituindo espera ativa (busy-wait).",
+                "Módulos Dinâmicos & SSL (ar_module_*, ar_ssl_*): Abstração para carga de bibliotecas dinâmicas (dlopen/LoadLibraryA) e canal TLS via OpenSSL."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.2 Extensões SPEC-01 — Zero-Copy, Concorrência, EventFD, MemFD e kTLS/ALPN"
+            },
+            {
+              "type": "paragraph",
+              "text": "A ABI AROS_HAL_IO_ABI_VERSION (1) estende a HAL unificada com primitivas de I/O de alto desempenho, mantendo o isolamento: nenhum consumidor chama socket/sendfile/memfd_create/setsockopt diretamente."
+            },
+            {
+              "type": "table",
+              "headers": [
+                "API",
+                "Descrição"
+              ],
+              "rows": [
+                [
+                  "int ar_cpu_online_count(void)",
+                  "Número de CPUs online (dimensiona pools shared-nothing)."
+                ],
+                [
+                  "int ar_socket_reuseport(int fd, int enable)",
+                  "Habilita SO_REUSEPORT (um listener por worker)."
+                ],
+                [
+                  "int ar_socket_set_nodelay(int fd, int enable)",
+                  "Liga/desliga TCP_NODELAY (latência sub-ms)."
+                ],
+                [
+                  "int ar_socket_set_cork(int fd, int enable)",
+                  "Coalescência de escrita via TCP_CORK."
+                ],
+                [
+                  "ssize_t ar_socket_writev(int fd, const ar_iovec_t *iov, int iovcnt)",
+                  "Escrita vetorial (writev) sobre ar_iovec_t."
+                ],
+                [
+                  "ssize_t ar_socket_sendfile(int out_fd, int in_fd, uint64_t *offset, size_t count)",
+                  "Envio zero-copy de arquivo/memfd para socket."
+                ],
+                [
+                  "int ar_eventfd_create(void) / ar_eventfd_notify(int) / ar_eventfd_drain(int)",
+                  "Notificação de workers para acordar o ArPoll sem busy-wait."
+                ],
+                [
+                  "int ar_memfd_create_sealed(const char *name, const void *data, size_t len)",
+                  "Cria memfd selado imutável (F_SEAL_*) já populado com os dados."
+                ],
+                [
+                  "int ar_memfd_verify_immutable(int fd, uint64_t *out_size)",
+                  "Verifica os selos de imutabilidade e devolve o tamanho."
+                ],
+                [
+                  "int ar_ssl_ctx_enable_ktls(void *ctx)",
+                  "Habilita kTLS no SSL_CTX."
+                ],
+                [
+                  "int ar_ssl_ctx_set_alpn_server(void *ctx, const uint8_t *protos, size_t protos_len)",
+                  "Configura a lista ALPN do servidor (ex.: h2, http/1.1)."
+                ],
+                [
+                  "void ar_ssl_get_alpn_selected(void *ssl, const uint8_t **out_proto, size_t *out_len)",
+                  "Recupera o protocolo ALPN negociado."
+                ],
+                [
+                  "int ar_ssl_ktls_send_active(void *ssl)",
+                  "Indica se o envio kTLS está ativo."
+                ],
+                [
+                  "ssize_t ar_ssl_sendfile(void *ssl, int in_fd, uint64_t offset, size_t count)",
+                  "SSL_sendfile zero-copy (com fallback seguro)."
+                ],
+                [
+                  "int ar_socket_get_peer_ip(int fd, char *out_ip, size_t cap)",
+                  "Resolve o IP do par (IPv4/IPv6) sem getpeername cru."
+                ],
+                [
+                  "ssize_t ar_fd_pread(int fd, void *buf, size_t count, uint64_t offset)",
+                  "Leitura posicionada (pread) sem mover o offset do fd."
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "O tipo ar_iovec_t { const void *iov_base; size_t iov_len; } é a representação canônica de vetores de I/O na HAL."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-barramento-de-comunicacao-inter-processos-ipc",
+          "order": 4,
+          "title": "3. Barramento de Comunicação Inter-Processos (IPC)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "O barramento IPC do ALRIOS orquestra toda a comunicação entre o daemon supervisor (arcore), as ferramentas de linha de comando (alrios, arpm) e os serviços nativos."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.1 Protocolo de Enquadramento Binário (5-Byte Framing)"
+            },
+            {
+              "type": "paragraph",
+              "text": "Cada quadro IPC transmitido pelo barramento obedece estritamente ao cabeçalho canônico binário:"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": " 0                   1                   2                   3\n 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1\n+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+\n|                      Payload Length (BE)                      |\n+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+\n|  Frame Type   |             Payload Data (...)                |\n+-+-+-+-+-+-+-+-+                                               |\n|                             ...                               |\n+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Bytes 0–3: Tamanho total do payload em Big-Endian (uint32_t).",
+                "Byte 4: Tipo de comando / Opcode (uint8_t):",
+                "– 0x01 (IPC_PING / IPC_CTL_PING): Verificação de pulso de vida.",
+                "– 0x02 (IPC_PONG): Resposta de pulso de vida.",
+                "– 0x03 (IPC_RESPONSE): Resposta operacional de comando.",
+                "– 0x04 (IPC_ERROR): Resposta de erro estruturado.",
+                "– 0x10 (IPC_CTL_START): Solicitação de boot de serviço.",
+                "– 0x11 (IPC_CTL_STOP): Solicitação de parada de serviço.",
+                "– 0x12 (IPC_CTL_RELOAD): Recarga a quente sem perda de estado.",
+                "– 0x13 (IPC_CTL_STATUS): Telemetria e tabela de processos.",
+                "– 0x14 (IPC_CTL_LIST): Inventário de pacotes instalados.",
+                "– 0x15 (IPC_CTL_POWER_OFF): Desligamento gracioso do supervisor.",
+                "Bytes 5 em diante: Carga útil estruturada (dados seriais C ou JSON seguro)."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.2 SPEC-02 — IPC Zero-Copy (memfd) e Upstreams AF_UNIX"
+            },
+            {
+              "type": "paragraph",
+              "text": "A SPEC-02 adiciona dois opcodes de registro ao barramento, permitindo que um serviço entregue conteúdo estático já selado no kernel (memfd) ou registre um upstream AF_UNIX, sem copiar o corpo pela via tradicional."
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Constante / API",
+                "Valor",
+                "Descrição"
+              ],
+              "rows": [
+                [
+                  "IPC_REGISTER_MEMFD",
+                  "0x28",
+                  "Registra um app cujo corpo é um memfd selado (descritor passado por SCM_RIGHTS)."
+                ],
+                [
+                  "IPC_REGISTER_UNIX",
+                  "0x29",
+                  "Registra um upstream AF_UNIX para proxy de streaming."
+                ],
+                [
+                  "AR_IPC_MEMFD_ABI_VERSION",
+                  "1",
+                  "Versão da ABI das estruturas memfd."
+                ],
+                [
+                  "AR_IPC_MEMFD_MAX_SLICES",
+                  "128",
+                  "Número máximo de fatias por manifesto."
+                ],
+                [
+                  "AR_MEMFD_CACHE_NO_STORE",
+                  "0",
+                  "Não armazena em cache."
+                ],
+                [
+                  "AR_MEMFD_CACHE_NO_CACHE",
+                  "1",
+                  "Envia ETag pré-computado e responde 304 Not Modified."
+                ],
+                [
+                  "AR_MEMFD_CACHE_IMMUTABLE",
+                  "2",
+                  "public, max-age=31536000, immutable."
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Estruturas empacotadas (#pragma pack(1), com _Static_assert de ABI):"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Estrutura",
+                "Tamanho",
+                "Campos principais"
+              ],
+              "rows": [
+                [
+                  "ar_ipc_memfd_slice_t",
+                  "216 B",
+                  "route_path[128], content_type[64], offset, size, crc32, cache_policy, is_notfound_fallback."
+                ],
+                [
+                  "ar_ipc_memfd_manifest_t",
+                  "27912 B",
+                  "app_name, route_host, route_mode, rate_limit, total_memfd_size, slice_count, slices[128]."
+                ],
+                [
+                  "ar_ipc_unix_upstream_reg_t",
+                  "516 B",
+                  "app_name, route_prefix, route_host, route_mode, methods, unix_sock_path[108], rate_limit."
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "int ar_ipc_unix_accept_authenticated(int listen_fd, int *out_fd, uint32_t *out_peer_pid) aceita conexões AF_UNIX autenticadas (SO_PEERCRED), devolvendo o descritor e o PID do par."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-supervisor-de-servicos-tolerancia-a-falhas",
+          "order": 5,
+          "title": "4. Supervisor de Serviços & Tolerância a Falhas",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "O daemon supervisor (arcore) monitora a integridade de todos os daemons em execução."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4.1 Máquina de Estados Finitos (FSM)"
+            },
+            {
+              "type": "paragraph",
+              "text": "Cada serviço supervisionado transita através dos seguintes estados determinísticos:"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "  [ UNREGISTERED ] ──── Carregar Manifesto ────▶ [ STOPPED ]\n                                                    │\n                                             power on / start\n                                                    │\n                                                    ▼\n  [ RECOVERING ] ◀──── Falha do Processo ──── [ RUNNING ]\n        │\n   Backoff Exponencial\n        │\n        ▼\n   (Reinicialização Automática)"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4.2 Verificação de Saúde e Política de Descarte"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Ciclo de Sondagem: A cada 500ms, o subsistema svc_health verifica a vivacidade dos processos ativos via waitpid(WNOHANG).",
+                "Backoff de Recuperação: Daemons que sofrem falha abrupta são reinicializados de forma automática com escalonamento de atraso (500ms, 1000ms, 2000ms, até o limite de tolerância).",
+                "Prevenção de Deadlocks de Mutex: Todo acesso concorrente segue estritamente a hierarquia global de travamento:",
+                "– Nível 1: g_supervisor_lock (Escopo global do ciclo de vida)",
+                "– Nível 2: g_service_table_lock (Tabela de estado de serviços)",
+                "– Nível 3: g_ipc_client_lock (Transmissão sobre sockets IPC)"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "5-subsistema-de-empacotamento-arapp-ferramentas",
+          "order": 6,
+          "title": "5. Subsistema de Empacotamento .arapp & Ferramentas",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "O ecossistema ALRIOS utiliza pacotes selados .arapp gerados pela ferramenta armake."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "5.1 Especificação de Formato .arapp"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Magic Header: Os primeiros 16 bytes do arquivo contêm a assinatura ALRIGROUP@APP seguida da versão binária 0x0001 (little-endian).",
+                "Corpo do Arquivo: Arquivo estruturado compatível com ZIP (armazenamento puro STORED ou deflated) contendo o manifesto de aplicação e todos os binários e recursos estáticos.",
+                "Manifesto (*.arappmake): Deve conter o cabeçalho de magic bytes ALRIGROUP@APPMAKE seguido da declaração JSON:"
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "5.2 Ferramentas Oficiais"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "alrios: Interface de comando unificada para governança do kernel (power on, power off, status, start, stop, list).",
+                "arpm: Gerenciador de pacotes soberano para download, validação de hash SHA-256 e extração segura em staging sem invocação de shell.",
+                "armake: Utilitário de empacotamento, extração de contêineres e geração de snapshots diferenciais de arquivos."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "6-portoes-de-qualidade-e-governanca-de-codigo",
+          "order": 7,
+          "title": "6. Portões de Qualidade e Governança de Código",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Todas as compilações e contribuições para o ALRIOS devem ser auditadas sob critérios corporativos de tolerância zero:"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Compilação Estrita C11: Zero warnings sob as flags -std=c11 -Wall -Wextra -Wpedantic -Werror -Wstrict-prototypes -D_POSIX_C_SOURCE=200809L.",
+                "Propriedade Intelectual Regulamentar: Cabeçalho mandatório de copyright em todos os arquivos:",
+                "Memory Safety Absoluto: Validação rigorosa sob Valgrind Memcheck / ASan com zero bytes vazados."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cli-command-reference-alrios",
+      "order": 2,
+      "title": "CLI Command Reference - alrios",
+      "sections": [
+        {
+          "id": "overview-2",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Command-line reference for the alrios management tool."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "service-control-commands",
+          "order": 2,
+          "title": "Service Control Commands",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Check status of arcore daemon and all applications\n./alrios status\n\n# Start all configured applications\n./alrios power on\n\n# Stop all running services\n./alrios power off\n\n# Reload system configurations and autostart apps\n./alrios power reload"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "application-management-commands",
+          "order": 3,
+          "title": "Application Management Commands",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# List all registered applications\n./alrios list\n\n# Start a specific application\n./alrios start <app-name>\n\n# Stop a specific application\n./alrios stop <app-name>\n\n# Restart a specific application\n./alrios restart <app-name>"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "arws-gateway-management-commands",
+          "order": 4,
+          "title": "ARWS Gateway Management Commands",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Query gateway routing table and current mode\n./alrios arws status\n\n# Reload arws.cfg live without downtime\n./alrios arws cfg reload\n\n# Toggle global mode (production | test | maintenance)\n./alrios arws global production\n./alrios arws global test\n./alrios arws global maintenance\n\n# Set domain override\n./alrios arws override <domain> <path> <mode>\n\n# Manage Upstream Load Balancing Pools\n./alrios arws upstream list\n./alrios arws upstream add <pool> <host> <port> [weight] [backup]\n./alrios arws upstream drain <pool> <host> <port> [1|0]"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "package-management-armake",
+          "order": 5,
+          "title": "Package Management (armake)",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Build and seal an .arapp container\narmake build <app-dir> <output.arapp>\n\n# Unpack an .arapp archive\narmake extract <input.arapp> <output-dir>\n\n# Inspect headers and manifest\narmake info <input.arapp>"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "alrios-package-manager-arpm",
+          "order": 6,
+          "title": "ALRIOS Package Manager (arpm)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Manage remote and local applications with native lifecycle hooks:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# List all installed packages and status\nalrios arpm list\n./arcore/arpm list\n\n# Install pre-built package from registry or URL\nalrios arpm install <app> [--autostart] [--start]\n\n# Install & compile directly from remote git source\nalrios arpm install-src <git-url> [--autostart] [--start]\n\n# Update packages preserving user data\nalrios arpm update <app>\nalrios arpm update --all\n\n# Uninstall package\nalrios arpm uninstall <app> [--purge]\n\n# Search registry catalogue\nalrios arpm search <query>\nalrios arpm info <app>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arcore-master-service-lifecycle-daemon",
+      "order": 3,
+      "title": "arcore — Master Service & Lifecycle Daemon",
+      "sections": [
+        {
+          "id": "overview-3",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The arcore daemon (src/platform/core/) is the central process manager of the ALRIOS platform."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "core-responsibilities",
+          "order": 2,
+          "title": "⚙️ Core Responsibilities",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Lifecycle Management: Spawns, monitors, and restarts services (arws) and applications (home-web, detroit-web, cdn, test-ecosystem-web).",
+                "IPC Server: Listens on port 9500 to process control commands from CLI tools (alrios) and application workers.",
+                "App Package Extraction: Automatically extracts .arapp archives into temporary runtime spaces under arcore/.staging/.",
+                "Environment Bootstrapping: Prepares configuration folders (storage/arws/) and self-signed TLS certificates."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "service-state-machine",
+          "order": 3,
+          "title": "🔄 Service State Machine",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "",
+              "code": "   [ UNREGISTERED ] ──( Load Manifest )──▶ [ STOPPED ]\n                                              │\n                                       ( power on / start )\n                                              │\n                                              ▼\n   [ RECOVERING ] ◀──( Process Crash )─── [ RUNNING ]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alrios-master-developer-application-architecture-guide",
+      "order": 4,
+      "title": "ALRIOS Master Developer & Application Architecture Guide",
+      "sections": [
+        {
+          "id": "overview-4",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The Complete Manual for Engineering, Packaging, and Deploying High-Performance Applications in ALRIOS."
+            },
+            {
+              "type": "paragraph",
+              "text": "Developed and maintained by ALRIGROUP."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "table-of-contents",
+          "order": 2,
+          "title": "📑 Table of Contents",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Core Philosophy & Operating Concept",
+                "Global Architecture Overview",
+                "Native Application Specifications (.arapp)",
+                "ALRI Web Engine (ARWE & .arweb Containers)",
+                "Routing, Gateway & Proxy (ARWS)",
+                "MANDATORY Rules & Standards for Developers",
+                "Step-by-Step Tutorial: Building a Complete App from Scratch",
+                "Ecosystem Applications Breakdown",
+                "CLI & Lifecycle Reference"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-core-philosophy-operating-concept",
+          "order": 3,
+          "title": "1. Core Philosophy & Operating Concept",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "ALRIOS is an ultra-fast, zero-overhead application runtime, reverse proxy gateway, and execution kernel written in high-performance C."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Why ALRIOS?"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Zero Runtime Disk Lookups: Web applications and WASM micro-units are compiled into structured binary containers (.arweb) and served directly from RAM.",
+                "Hardware-Level Performance: Direct memory buffers, SIMD vectorization, and raw pointers without garbage collection stalls.",
+                "Strict IP Protection: Integrated multi-pass Base64 VM obfuscation and mandatory licensing injection on all web units.",
+                "Unified IPC & Service Supervision: All system services (arws, arcdn, ardb) and web apps are managed by a centralized supervision daemon (arcore / alrios)."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-global-architecture-overview",
+          "order": 4,
+          "title": "2. Global Architecture Overview",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "",
+              "code": "                      ┌───────────────────────────────┐\n                      │    Client Browser / Agent     │\n                      └──────────────┬────────────────┘\n                                     │ HTTP (8080) / HTTPS (443)\n                      ┌──────────────▼────────────────┐\n                      │    ARWS Routing Gateway       │\n                      │  (65k Conns, 16 Cache Shards) │\n                      └──────────────┬────────────────┘\n                                     │ IPC / Upstream Loopback (9500)\n    ┌────────────────────────────────┼────────────────────────────────┐\n    │                                │                                │\n┌───▼────────────────────────┐ ┌─────▼──────────────────────┐ ┌───────▼──────────────────────┐\n│ Legacy / SPA Native Apps   │ │ ARWE Web Engine Framework  │ │ Static Delivery System       │\n│ - (Custom SPA apps)       │ │ - test_ecosystem.web(3055) │ │ - arcdn (3005)               │\n│                            │ │   ├── c_engine.arweb (WASM)│ │   ├── Assets, Media, Videos  │\n│   (Vite + React + C Serve) │ │   ├── cpp_engine.arweb     │ │   └── Zero-Copy Sendfile     │\n│                            │ │   ├── rust_engine.arweb    │ │                              │\n│                            │ │   └── main.arweb (Base64VM)│ │                              │\n└────────────────────────────┘ └────────────────────────────┘ └──────────────────────────────┘"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-native-application-specifications-arapp",
+          "order": 5,
+          "title": "3. Native Application Specifications (.arapp)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Every service or app in ALRIOS is distributed as a sealed .arapp package (an uncompressed or ZIP-structured tar archive created via armake)."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Directory Layout"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "src/apps/my_app.web/\n├── my_app.web.arappmake   # Application manifest (ALRIGROUP@APPMAKE)\n├── CMakeLists.txt         # Build rules for CMake\n├── my_app_server.c        # Native server logic (C / POSIX / HAL)\n├── config.arwe            # (Optional) ARWE Multi-Unit configuration\n└── web/                   # Frontend assets & components\n    ├── main.arhtml        # Mandatory standard entrypoint\n    ├── main.js            # JavaScript frontend logic\n    └── main.css           # Styling & design system"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Manifest Format (*.arappmake)"
+            },
+            {
+              "type": "paragraph",
+              "text": "The manifest MUST begin with the exact magic string ALRIGROUP@APPMAKE followed by valid JSON:"
+            },
+            {
+              "type": "code",
+              "language": "json",
+              "code": "ALRIGROUP@APPMAKE\n{\n  \"name\": \"my-service\",\n  \"version\": \"0.2.0\",\n  \"type\": \"app\",\n  \"runtime\": \"native\",\n  \"executable\": \"my_service_bin\",\n  \"routes\": [\n    {\n      \"host\": \"myservice.localhost\",\n      \"path\": \"/*\",\n      \"target\": \"http://127.0.0.1:3090\"\n    }\n  ]\n}"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "type: \"app\" (standard application) or \"svc\" (essential background service).",
+                "runtime: \"native\" (compiled C/C++/Rust binary) or \"node\" / \"python3\".",
+                "routes: Direct proxy rules consumed by the ARWS gateway upon startup."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-alri-web-engine-arwe-arweb-containers",
+          "order": 6,
+          "title": "4. ALRI Web Engine (ARWE & .arweb Containers)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "ARWE is the modern standard for web apps in ALRIOS. It transforms frontend and WASM backend code into binary .arweb containers."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Binary Layout (.arweb)"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "┌──────────────────────────────────────────────────────────┐\n│ Magic Header: 0x4E575241 ('ARWE') | Version | Sections  │\n├──────────────────────────────────────────────────────────┤\n│ Section Table (48 Bytes per Section):                    │\n│   - Name (32 Bytes NULL-terminated)                      │\n│   - Offset (uint32)                                      │\n│   - Size (uint32)                                        │\n│   - CRC32 Checksum (uint32)                              │\n├──────────────────────────────────────────────────────────┤\n│ Data Payloads:                                           │\n│   - app.html       -> Raw Entrypoint HTML                │\n│   - main.js        -> Base64 VM Encapsulated JS          │\n│   - main.css       -> Compiled Minified CSS              │\n│   - mod/*.wasm     -> Linear Memory WASM Micro-Engines   │\n└──────────────────────────────────────────────────────────┘"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Configuration Format (config.arwe)"
+            },
+            {
+              "type": "code",
+              "language": "ini",
+              "code": "[app]\nname=my-app\nport=3055\nbind=127.0.0.1\ncopyright=Copyright (c) 2026 Developer Name. All rights reserved.\n\n[arws]\ngateway=127.0.0.1:9500\nroute.host=myapp.localhost\nroute.path=/*\nroute.mode=production\n\n[unit:main]\nsource=web/\nentry=main.arhtml\ncompile=main.js\ncompile.lang=js\nobfuscate=yes\ncopyright=Proprietary Frontend Core - Unauthorized copying prohibited.\n\n[unit:native_calc]\nsource=units/c\ncompile=calc.wasm\ncompile.lang=c\nobfuscate=yes"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "5-routing-gateway-proxy-arws",
+          "order": 7,
+          "title": "5. Routing, Gateway & Proxy (ARWS)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The ARWS (ALRI Web Services) gateway sits in front of all services."
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Port 8080: HTTP Entrypoint / Development Gateway.",
+                "Port 443: Production HTTPS with SSL/TLS termination.",
+                "Port 9500: IPC Control Channel for dynamic route registration and heartbeat queries."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "IPC Protocol Specification (5-Byte Framing)"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "┌─────────────────┬───────────────────────────────┬─────────────────────────┐\n│ 1 Byte (Type)   │ 4 Bytes (Payload Length - BE) │ Payload (JSON / String) │\n└─────────────────┴───────────────────────────────┴─────────────────────────┘"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Type ID",
+                "Command Constant",
+                "Description"
+              ],
+              "rows": [
+                [
+                  "1",
+                  "IPC_TYPE_PING",
+                  "Heartbeat keep-alive check"
+                ],
+                [
+                  "2",
+                  "IPC_TYPE_LIST",
+                  "Query active applications and process states"
+                ],
+                [
+                  "3",
+                  "IPC_TYPE_START",
+                  "Spin up an application process"
+                ],
+                [
+                  "4",
+                  "IPC_TYPE_STOP",
+                  "Graceful shutdown of a running service"
+                ],
+                [
+                  "6",
+                  "IPC_TYPE_REGISTER_ROUTE",
+                  "Dynamically attach a virtual host / path to an upstream"
+                ],
+                [
+                  "12",
+                  "IPC_TYPE_CACHE_CLEAR",
+                  "Invalidate all 16 memory cache shards"
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "6-authentication-database-frameworks-ardb",
+          "order": 8,
+          "title": "6. Authentication & Database Frameworks (ARDB)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Every application in ALRIOS can connect to the sovereign data guardian."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "6.1 ARDB App Table Isolation & Shared Groups"
+            },
+            {
+              "type": "paragraph",
+              "text": "When provisioning your application in ARDB:"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Private Scope: Tables prefixed with your app name are private to your app.",
+                "Shared Groups: Join shared App Groups to gain access to shared data spaces.",
+                "Firewall Protection: Unauthorized cross-table access is blocked automatically by the SQL Firewall with error 42501."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "7-mandatory-rules-standards-for-developers",
+          "order": 9,
+          "title": "7. MANDATORY Rules & Standards for Developers",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "When contributing to or developing for ALRIOS, you MUST strictly adhere to the following rules:"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1. File Naming Standard (\"MAIN\" Convention)"
+            },
+            {
+              "type": "paragraph",
+              "text": "All frontend assets in an ARWE unit must be strictly isolated into separate files:"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "❌ NEVER write inline <style> or <script> tags inside HTML.",
+                "✅ Entrypoint HTML must always be named main.arhtml.",
+                "✅ Main JavaScript must always be named main.js.",
+                "✅ Main Stylesheet must always be named main.css."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2. IP Protection & Obfuscation"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "When obfuscate=yes is set in config.arwe, the compilation toolchain wraps JavaScript into a self-executing Base64 Virtual Machine payload.",
+                "All files automatically receive the Official ALRI GROUP Free Use Header alongside the developer's Custom Copyright."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3. Concurrency & Non-Blocking I/O"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "HTTP services must use the Multi-Worker Thread Pool pattern with ar_mutex and ar_cond synchronization.",
+                "NEVER block on synchronous file I/O during request handling; serve all web payloads directly from linear memory buffers."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4. Git & Workspace Cleanliness"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "NEVER commit build folders (build/, dist/, .staging/), compiled .arapp packages, or runtime logs to Git.",
+                "Always verify repository cleanliness using git status -s."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "7-step-by-step-tutorial-building-a-complete-app-from-scratch",
+          "order": 10,
+          "title": "7. Step-by-Step Tutorial: Building a Complete App from Scratch",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Let's build a new service called analytics.web in C with a React/WASM frontend."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Step 1: Create Directory Tree"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "mkdir -p src/apps/analytics.web/web\nmkdir -p src/apps/analytics.web/units/c"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Step 2: Write Native WASM Logic (units/c/calc.c)"
+            },
+            {
+              "type": "code",
+              "language": "c",
+              "code": "#include <stdint.h>\n\nstatic uint32_t memory_buffer[65536];\n\nuint32_t compute(uint32_t iters) {\n    uint32_t acc = 0x12345678;\n    for (uint32_t i = 0; i < iters; i++) {\n        uint32_t idx = i & 0xFFFF;\n        acc = ((acc ^ i) * 1664525) + 1013904223;\n        memory_buffer[idx] = acc;\n    }\n    return acc;\n}"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Step 3: Write Frontend Files"
+            },
+            {
+              "type": "paragraph",
+              "text": "web/main.arhtml:"
+            },
+            {
+              "type": "code",
+              "language": "html",
+              "code": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>ALRIOS Analytics</title>\n  <link rel=\"stylesheet\" href=\"main.css\">\n  <script src=\"https://unpkg.com/react@18/umd/react.production.min.js\"></script>\n  <script src=\"https://unpkg.com/react-dom@18/umd/react-dom.production.min.js\"></script>\n</head>\n<body>\n  <div id=\"root\"></div>\n  <script src=\"main.js\"></script>\n</body>\n</html>"
+            },
+            {
+              "type": "paragraph",
+              "text": "web/main.css:"
+            },
+            {
+              "type": "code",
+              "language": "css",
+              "code": "body {\n  margin: 0;\n  background: #020617;\n  color: #f8fafc;\n  font-family: 'Inter', sans-serif;\n}"
+            },
+            {
+              "type": "paragraph",
+              "text": "web/main.js:"
+            },
+            {
+              "type": "code",
+              "language": "javascript",
+              "code": "function App() {\n  return React.createElement('h1', null, 'ALRIOS Analytics Running Native!');\n}\n\nfunction init() {\n  const root = ReactDOM.createRoot(document.getElementById('root'));\n  root.render(React.createElement(App));\n}\n\nif (document.readyState === 'loading') {\n  document.addEventListener('DOMContentLoaded', init);\n} else {\n  init();\n}"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Step 4: Write config.arwe"
+            },
+            {
+              "type": "code",
+              "language": "ini",
+              "code": "[app]\nname=analytics\nport=3090\nbind=127.0.0.1\ncopyright=Copyright (c) 2026 ALRIGROUP.\n\n[arws]\ngateway=127.0.0.1:9500\nroute.host=analytics.localhost\nroute.path=/*\n\n[unit:main]\nsource=web/\nentry=main.arhtml\ncompile=main.js\ncompile.lang=js\nobfuscate=yes\n\n[unit:calc]\nsource=units/c\ncompile=calc.wasm\ncompile.lang=c\nobfuscate=yes"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Step 5: Build & Deploy"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# 1. Compile binaries and package .arapp\ncmake -B build -S . && cmake --build build\n\n# 2. Package application archive\n./arcore/armake pack src/apps/analytics.web arcore/apps/analytics.web.arapp\n\n# 3. Reload ALRIOS Daemon\n./arcore/alrios power reload\n./arcore/alrios status"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "8-ecosystem-applications-breakdown",
+          "order": 11,
+          "title": "8. Ecosystem Applications Breakdown",
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "Application",
+                "Port",
+                "Architecture",
+                "Description"
+              ],
+              "rows": [
+                [
+                  "arws",
+                  "8080 / 443",
+                  "Native C / Multi-Shard Cache",
+                  "Central Reverse Proxy & Load Balancer"
+                ],
+                [
+                  "ardb",
+                  "5432",
+                  "Native C / PGWire",
+                  "Sovereign Database Engine"
+                ],
+                [
+                  "arcdn",
+                  "3005",
+                  "Native C / Sendfile",
+                  "Static Asset & Media Streaming Server"
+                ],
+                [
+                  "arwe",
+                  "varies",
+                  "Native C / ARWE",
+                  "In-Memory Container Runtime & WASM Engine"
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "9-cli-lifecycle-reference",
+          "order": 12,
+          "title": "9. CLI & Lifecycle Reference",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The alrios CLI is the control tool for managing the entire operating system:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Power Lifecycle\nalrios power on        # Boot kernel, ARWS gateway, and all services\nalrios power off       # Terminate all processes gracefully\nalrios power reload    # Zero-downtime hot reload of packages & routes\n\n# Monitoring & Status\nalrios status          # Display PID table and daemon health\nalrios list            # List all installed .arapp applications\n\n# Application Control\nalrios start <app>     # Start a specific application\nalrios stop <app>      # Stop a specific application\nalrios restart <app>   # Restart a specific application\n\n# Package Management (armake)\narmake build <dir> <out.arapp>     # Build and seal an .arapp container\narmake extract <in.arapp> <dir>   # Unpack an .arapp archive\narmake info <in.arapp>            # Inspect headers and manifest"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "credits-governance",
+          "order": 13,
+          "title": "🏢 Credits & Governance",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Architecture & Design: ALRIGROUP Core Team",
+                "Licensing: Governed by the ARGLP (ALRI GROUP LICENSE PERMISSIVE - Version 2)."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alrios-complete-features-catalog-technical-specification",
+      "order": 5,
+      "title": "ALRIOS - Complete Features Catalog & Technical Specification",
+      "sections": [
+        {
+          "id": "overview-5",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Official Technical Specification and Feature Catalog for ALRIOS (ALRI Operating System). Engineered by ALRI Development — Governed by ALRI Group."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "executive-module-summary",
+          "order": 2,
+          "title": "Executive Module Summary",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "ARKernel - Hardware Abstraction Layer (HAL)",
+                "arcore - Master Service Daemon & Supervisor",
+                "ARWS - High-Performance Reverse Proxy, Gateway & WAF",
+                "ARDB - Sovereign Data Guardian & SQL Engine Proxy",
+                "ARWE - ALRI Web Engine (ARWE) & .arweb Containers",
+                "ARCDN - High-Throughput Edge & Media Server",
+                "Developer Toolchain & CLI",
+                "Security Matrix & Cryptographic Layer"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-arkernel-hardware-abstraction-layer-hal",
+          "order": 3,
+          "title": "1. ARKernel - Hardware Abstraction Layer (HAL)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The ARKernel (src/platform/kernel/) provides a unified system call layer (Win32 and POSIX) with zero-overhead abstractions (aros_hal.h)."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1.1 Process Management (ar_process.h)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Async Isolated Spawn: Child process creation decoupled from parent console (CreateProcessW on Windows / fork + execvp on Linux).",
+                "Lifecycle Control: Graceful shutdown signals (SIGTERM) and forced termination (SIGKILL / TerminateProcess).",
+                "Liveness Detection: Atomic integrity checks and real-time PID verification without thread locking."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1.2 Networking & Sockets (ar_socket.h)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Native Non-Blocking Mode: Atomic O_NONBLOCK socket configuration for massive I/O scalability.",
+                "Connection Backlog at Scale: Configurable default backlog up to 4096 simultaneous pending connections per port.",
+                "Latency Optimization (TCP_NODELAY): Mandatory Nagle algorithm disable for sub-millisecond inter-node communication.",
+                "Address Reuse (SO_REUSEADDR & SO_REUSEPORT): Instant service restart without TIME_WAIT state blocking.",
+                "Granular I/O Timeouts: Configurable read/write timeouts to mitigate Slowloris attacks."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1.3 Multithreading & Synchronization (ar_sync.h)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Standard Thread Spawning: Transparent native thread creation (pthread_create / CreateThread).",
+                "Fast Mutexes: Mutual exclusion locks (ar_mutex) with recursion support and ultra-low contention.",
+                "Condition Variables (ar_cond): Event-driven notification (ar_cond_wait, ar_cond_signal, ar_cond_broadcast), eliminating busy-wait loops.",
+                "Atomic Operations: Support for atomic counters and flags for active connection counting without global locks."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1.4 Memory Management & HAL Utilities"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Linear Memory Buffers: High-speed allocators (ar_mem_alloc, ar_mem_free) with memory alignment for SIMD instructions.",
+                "High-Precision Timer (ar_time_ms): Monotonic millisecond reading independent of OS clock changes."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-arcore-master-service-daemon-supervisor",
+          "order": 4,
+          "title": "2. arcore - Master Service Daemon & Supervisor",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The arcore (src/platform/core/) is the system orchestrator."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.1 Self-Healing Supervision"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Service State Machine: Strict control of states UNREGISTERED -> STOPPED -> STARTING -> RUNNING -> CRASHED -> RECOVERING.",
+                "Smart Auto-Restart: Instant process crash detection with exponential backoff restart.",
+                "Two-Phase Isolation:",
+                "– Phase 1: Infrastructure service initialization (arws, ardb, arcdn).",
+                "– Phase 2: Application initialization."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.2 IPC Control Plane (Port 9500)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "5-Byte Framing Protocol: [1B Type][4B Payload Length (Big-Endian)][Payload].",
+                "Native Commands Supported:",
+                "– IPC_PING (1): Daemon health heartbeat.",
+                "– IPC_LIST (2): Detailed process table, PIDs, ports, and resource usage.",
+                "– IPC_START / IPC_STOP (3/4): Individual service control.",
+                "– IPC_RELOAD (5): Hot-reload configurations at runtime without downtime.",
+                "– IPC_REGISTER_ROUTE (6): Dynamic injection of reverse proxy routes into the gateway.",
+                "– IPC_CACHE_CLEAR (12): Instant flush of all in-memory cache shards."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.3 .arapp Package Management & Staging"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "On-Demand Extraction: Transparent .arapp archive extraction to .staging/ directory.",
+                "Signature & Integrity Validation: ALRIGROUP@APPMAKE manifest verification and binary integrity checks before execution."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-arws-high-performance-reverse-proxy-gateway-waf",
+          "order": 5,
+          "title": "3. ARWS - High-Performance Reverse Proxy, Gateway & WAF",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "ARWS (src/apps/arws/) is the entry point for all HTTP/HTTPS traffic."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.1 Event Architecture & Concurrency"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Connection Thread Pool: Pool with POOL_SIZE persistent threads fed by non-blocking queues.",
+                "Simultaneous Connection Control (MAX_CONNECTIONS): Active connection ceiling with immediate 503 Service Unavailable response at saturation peaks.",
+                "Polling Multiplexation: epoll / WSAPoll support for monitoring thousands of connections in a single cycle."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.2 Advanced Routing & Host Matching"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Dynamic Virtual Hosting: Multi-domain routing (alrigroup.com, localhost, 127.0.0.1).",
+                "Exact Route vs Wildcard Priority: Deep routes take precedence over global wildcards.",
+                "Upstream Load Balancing: Backend server pools with weight support, backup nodes, and graceful drain mode."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.3 In-Memory Cache with 16 Shards"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Zero Disk Latency: Complete HTTP response storage in RAM with hash key indexing.",
+                "Granular TTL: Global or per-endpoint cache lifetime configuration."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.4 Rate Limiting & Abuse Protection"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Multi-Layer Protection: Independent rate limits per client IP and per route/host.",
+                "Trusted Reverse Proxy Detection: Real IP validation from explicitly authorized proxies (ARWS_TRUSTED_PROXY).",
+                "Temporary Auto-Blacklisting: Full IP blocking for configurable periods."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3.5 WAF (Web Application Firewall) & Defensive Headers"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Anti-Path Traversal: Blocking of .. sequences, encoded characters, and null byte injection.",
+                "Content Security Policy (CSP): Automatic injection of script, style, and media restriction policies.",
+                "Clickjacking & Sniffing Mitigation: Default X-Frame-Options: DENY and X-Content-Type-Options: nosniff injection.",
+                "Forced HSTS: Strict-Transport-Security: max-age=31536000; includeSubDomains."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-ardb-sovereign-data-guardian-sql-engine-proxy",
+          "order": 6,
+          "title": "4. ARDB - Sovereign Data Guardian & SQL Engine Proxy",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "ARDB (src/apps/ardb/) is the sovereign data proxy that inspects, protects, and isolates database queries."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4.1 App Table Isolation & Shared Groups"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Per-App Credentials & Tokens: Each application connects with its own credentials and token.",
+                "Private Table Isolation: Applications can only access their own tables.",
+                "Shared Spaces (App Groups): Creation of app groups enabling joint access to shared data spaces between authorized apps.",
+                "SQL Firewall Table ACL: Real-time interception of SELECT, INSERT, UPDATE, DELETE, and JOIN. Unauthorized access attempts are blocked with error code 42501."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4.2 Native PG-Wire Protocol (PostgreSQL Wire Protocol v3.0)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Complete Handshake Implementation: StartupMessage processing, authentication, and backend parameter negotiation.",
+                "Streaming Query Execution: Message passthrough for Query, RowDescription, DataRow, and CommandComplete."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4.3 SQL Firewall & SQL Injection Prevention"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Strict Tenant Identifier Validation: Alphanumeric whitelist preventing quote escape in multi-tenant injections.",
+                "Automatic RLS Injection: Forced SET LOCAL alri.tenant_id = '...' at the start of each transaction.",
+                "DDL/DML Destruction Blocking: Prevention of dangerous commands (DROP TABLE, TRUNCATE, ALTER SYSTEM, etc.) for non-admin profiles."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "4.4 Immutable Audit with Hash-Chain (Blockchain-Style)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "SHA-256 Chained Signing: Each audited query generates a cryptographic hash including the previous event hash.",
+                "Forensic Integrity Verification: End-to-end chain validation proving no records were altered or retroactively deleted."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "5-arwe-alri-web-engine-arwe-arweb-containers",
+          "order": 7,
+          "title": "5. ARWE - ALRI Web Engine (ARWE) & .arweb Containers",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "ARWE (src/apps/arwe/) is the packaging and delivery architecture for web applications with zero runtime disk access."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "5.1 Binary .arweb Container"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Zero Disk Lookups: All resources (HTML, CSS, JS, WASM) are mounted into a single binary in-memory RAM structure.",
+                "Section Table with CRC32: 48-byte per-section integrity validation against data corruption.",
+                "Memory-Range Delivery: The ARWE server serves payloads directly from shared memory pointers."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "5.2 Native WebAssembly (WASM) Engines"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Micro-Engines in C / C++ / Rust / Go: Support for WASM-compiled code execution with isolated linear memory.",
+                "Bidirectional JS <-> WASM Calls: Modules automatically loaded through the arwe-engine.js bridge."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "5.3 Intellectual Property Obfuscation"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Base64 VM Container: JavaScript encapsulation within protected self-executing interpreters when obfuscate=yes is configured.",
+                "Sovereign Licensing Injection: Mandatory ALRI Group legal headers on all compilation outputs."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "6-arcdn-high-throughput-edge-media-server",
+          "order": 8,
+          "title": "6. ARCDN - High-Throughput Edge & Media Server",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "ARCDN (src/apps/arcdn/) is the static file, media, and streaming delivery subsystem."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "6.1 Zero-Copy I/O (sendfile)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Direct Kernel-to-Socket Transfer: Files sent directly from kernel page cache to network card without user-space copy.",
+                "Media Streaming with Range Request Support (HTTP 206 Partial Content): Smooth MP4/WebM playback with instant seeking."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "6.2 File Descriptor Cache & MIME Type Mapping"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Optimized MIME Type Table: Instant type resolution for 100+ common extensions.",
+                "HTTP Cache Control: Automatic ETag and Cache-Control header emission for CDN efficiency."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "7-developer-toolchain-cli",
+          "order": 9,
+          "title": "7. Developer Toolchain & CLI",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Native tools (src/commands/) managing the entire development lifecycle, compilation, packaging, and system operation."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "7.1 armake - Application Packager"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                ".arapp Package Building: Structured packaging of binaries, manifests, and assets into self-contained archives.",
+                "Extraction & Inspection: armake build, armake extract, and armake info commands."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "7.2 arinstall - Runtime Manager"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Isolated Environment Installation: Download and preparation of language runtimes (Node.js, Python, OpenJDK, Go, Lua) within arcore/programfiles/ without polluting the host OS."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "7.3 alrios - Unified Governance CLI"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Power Control: alrios power on | off | reload.",
+                "Real-Time Monitoring: alrios status (displays services, PIDs, memory state, and gateway health).",
+                "Route & Upstream Management: alrios arws upstream list | add | drain | remove."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "8-security-matrix-cryptographic-layer",
+          "order": 10,
+          "title": "8. Security Matrix & Cryptographic Layer",
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "Layer",
+                "Mechanism",
+                "Algorithm / Standard",
+                "Purpose"
+              ],
+              "rows": [
+                [
+                  "Passwords",
+                  "Key Derivation",
+                  "PBKDF2-HMAC-SHA512 (210,000 iterations)",
+                  "GPU/FPGA attack protection"
+                ],
+                [
+                  "Sessions",
+                  "Session Identifiers",
+                  "CSPRNG 256-bit Hex + Single-Use Refresh",
+                  "Anti-Hijacking and Replay mitigation"
+                ],
+                [
+                  "MFA",
+                  "Two-Factor Auth",
+                  "RFC 6238 TOTP (HMAC-SHA1)",
+                  "Second authentication factor"
+                ],
+                [
+                  "E2EE / Payload",
+                  "Symmetric Encryption",
+                  "AES-256-GCM with 128-bit Auth Tag",
+                  "End-to-end confidentiality and integrity"
+                ],
+                [
+                  "Database",
+                  "Multi-Tenant Isolation",
+                  "SET LOCAL alri.tenant_id + Regex Whitelist",
+                  "Absolute cross-tenant leak prevention"
+                ],
+                [
+                  "Audit",
+                  "Immutable Forensic Log",
+                  "Blockchain-Style SHA-256 Hash Chain",
+                  "Non-repudiation and tamper detection"
+                ],
+                [
+                  "Network & Gateway",
+                  "Traffic Protection",
+                  "TLS 1.3 / CSP / HSTS / Anti-Path Traversal",
+                  "Interception, XSS, and CSRF protection"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alrios-implementation-status-matrix",
+      "order": 6,
+      "title": "ALRIOS Implementation Status Matrix",
+      "sections": [
+        {
+          "id": "overview-6",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "This document records the exact readiness of every major system module. It establishes an absolute boundary between deployed implementations, hardware-dependent components, and experimental or prototype contracts."
+            },
+            {
+              "type": "paragraph",
+              "text": "Governance Invariant: No component may be presented as production-ready or certified without an independent, compilable, non-mocked verification suite."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-system-readiness-state-machine",
+          "order": 2,
+          "title": "1. System Readiness State Machine",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "PLANNED: Architecturally defined, schemas and headers drafted, no runtime backend.",
+                "PROTOTYPE: Initial user-space implementation, relies on stubs, simulation, or temporary mocks.",
+                "EXPERIMENTAL: Real algorithms and system calls active, lacks full formal proofs, fuzz coverage, or external certification.",
+                "IMPLEMENTED: Fully functional in standard runtime environments, adheres to strict C11, covered by integration tests.",
+                "VERIFIED: Passes comprehensive ASan/UBSan, Valgrind zero-leak audits, and mutation fuzzing suites.",
+                "CERTIFIED: Formally evaluated under recognized external regulatory regimes (e.g., FIPS 140-3, Common Criteria)."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-core-platform-kernel-modules",
+          "order": 3,
+          "title": "2. Core Platform & Kernel Modules",
+          "blocks": [
+            {
+              "type": "table",
+              "headers": [
+                "Subsystem",
+                "Implemented File(s)",
+                "Status",
+                "Notes / Limitations"
+              ],
+              "rows": [
+                [
+                  "Memory Zeroize & Constant-Time Memcmp",
+                  "src/libraries/crypto/utils.c",
+                  "VERIFIED",
+                  "Branchless comparison, memory barriers on GCC, Clang, and MSVC."
+                ],
+                [
+                  "SHA-512 Streaming Digest",
+                  "src/libraries/crypto/sha512.c",
+                  "VERIFIED",
+                  "FIPS 180-4 streaming and block engine backed by OpenSSL EVP."
+                ],
+                [
+                  "Ed25519 Signature Verification",
+                  "src/libraries/crypto/ed25519.c",
+                  "VERIFIED",
+                  "RFC 8032 pure verification via OpenSSL 3.x EVP raw public key API."
+                ],
+                [
+                  "AES-256-GCM Streaming Decrypt",
+                  "src/libraries/crypto/aes_gcm.c",
+                  "VERIFIED",
+                  "NIST SP 800-38D with full tag verification and zeroization on auth failure."
+                ],
+                [
+                  "ML-DSA-65 (FIPS 204 Lattice)",
+                  "src/libraries/crypto/ml_dsa_65.c",
+                  "VERIFIED",
+                  "Active runtime provider support (ALRIOS_HAVE_ML_DSA_65). Fails closed if unavailable."
+                ],
+                [
+                  "ML-KEM-768 (FIPS 203 Lattice)",
+                  "src/libraries/crypto/ml_kem_768.c",
+                  "VERIFIED",
+                  "Active runtime provider support (ALRIOS_HAVE_ML_KEM_768). Quantum-safe key encapsulation."
+                ],
+                [
+                  "Multi-Profile Governance",
+                  "src/libraries/policy/profiles.c",
+                  "VERIFIED",
+                  "Evaluates capability bitmasks. Sovereign-Max fails closed when required crypto is missing."
+                ],
+                [
+                  "In-Memory Sealed Memfd Engine",
+                  "src/libraries/loader/memloader.c",
+                  "IMPLEMENTED",
+                  "Native memfd_create and fcntl(F_ADD_SEALS) on Linux."
+                ],
+                [
+                  "In-Memory Vault Loader",
+                  "src/platform/core/vault_loader.c",
+                  "VERIFIED",
+                  "Zeroizes all temporary slots before free, strict POSIX/Win32 envp[] formatting."
+                ],
+                [
+                  "Seccomp-BPF Assembly Filter",
+                  "src/libraries/sandbox/seccomp_filter.c",
+                  "IMPLEMENTED",
+                  "Strict BPF assembly filter blocking high-risk syscalls (ptrace, reboot, mount)."
+                ],
+                [
+                  "Cgroups v2 Resource Governance",
+                  "src/libraries/sandbox/cgroups_init.c",
+                  "IMPLEMENTED",
+                  "Applies memory.max and pids.max constraints on Linux."
+                ],
+                [
+                  "Windows Job Object Sandbox",
+                  "src/libraries/sandbox/devmode_jail_windows.c",
+                  "IMPLEMENTED",
+                  "Confinamento estrito Windows via Job Objects (KILL_ON_JOB_CLOSE, memória e limite de processos)."
+                ],
+                [
+                  "Namespace & Path Virtualization",
+                  "src/libraries/sandbox/ns_unshare.c / mounts_windows.c",
+                  "IMPLEMENTED",
+                  "Linux namespaces e Windows canonical path containment anti-traversal."
+                ],
+                [
+                  "Live FD Passing (SCM_RIGHTS)",
+                  "src/libraries/deploy/fd_pass.c",
+                  "IMPLEMENTED",
+                  "Transfers active socket descriptors across UNIX domain streams for zero-downtime reloads."
+                ],
+                [
+                  "Atomic Symlink Deployment",
+                  "src/libraries/deploy/atomic_swap.c",
+                  "IMPLEMENTED",
+                  "Atomically swaps release slots using rename() at the inode level."
+                ],
+                [
+                  "Delta Packaging Index",
+                  "src/libraries/deploy/arapp_index.c",
+                  "IMPLEMENTED",
+                  "Implements hardlink layering and content-addressed comparisons."
+                ],
+                [
+                  "AR-SDK Arena Allocator",
+                  "src/libraries/sdk/ar_sdk.c",
+                  "VERIFIED",
+                  "Request-scoped memory arena with alignment guarantees and clean destruction."
+                ],
+                [
+                  "Reactive Hooks Execution",
+                  "src/libraries/hooks/hooks_executor.c",
+                  "IMPLEMENTED",
+                  "Spawns lifecycle hook scripts with timeouts and environment injection."
+                ],
+                [
+                  "Dual-Ring Host/Guest IPC",
+                  "src/libraries/ipc/ipc_channel.c",
+                  "IMPLEMENTED",
+                  "12-byte binary framed communications over AF_UNIX SOCK_SEQPACKET."
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arkernel-operating-system-hardware-abstraction-layer-hal",
+      "order": 7,
+      "title": "ARKernel — Operating System Hardware Abstraction Layer (HAL)",
+      "sections": [
+        {
+          "id": "overview-7",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The ARKernel module (src/platform/kernel/) isolates low-level platform code (Windows Win32 vs Linux POSIX) behind unified, cross-platform APIs defined in aros_hal.h."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "architecture",
+          "order": 2,
+          "title": "🏛️ Architecture",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "",
+              "code": "                       aros_hal.h (Unified Interface)\n                                   │\n              ┌────────────────────┴────────────────────┐\n              ▼                                         ▼\n      os/windows/ (Win32 API)                  os/linux/ (POSIX API)\n   ├── process.c (CreateProcessW)           ├── process.c (fork/execvp)\n   ├── socket.c (Winsock2)                  ├── socket.c (sys/socket.h)\n   ├── threads.c (CreateThread)             ├── threads.c (pthread)\n   └── sync.c (CRITICAL_SECTION/CV)        └── sync.c (pthread_mutex/cond)"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "module-specifications",
+          "order": 3,
+          "title": "🛠️ Module Specifications",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1. Process Management (ar_process.h)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "ar_process_spawn: Spawns background process detached from parent console.",
+                "ar_process_kill: Terminate process by PID.",
+                "ar_process_is_running: Query process liveness."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2. Networking & Socket API (ar_socket.h)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "ar_socket_create: Initialize non-blocking TCP socket.",
+                "ar_socket_bind: Bind socket to local IP and port.",
+                "ar_socket_listen: Set listen backlog (4096).",
+                "ar_socket_accept: Accept incoming connection.",
+                "ar_socket_set_nodelay: Enable TCP_NODELAY (disables Nagle's algorithm for sub-millisecond response latency)."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3. Threading & Synchronization (ar_sync.h)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "ar_thread_create / ar_thread_join: Thread creation and joining.",
+                "ar_mutex_create / ar_mutex_lock / ar_mutex_unlock: High-performance mutex locks.",
+                "ar_condvar_create / ar_condvar_wait / ar_condvar_signal: Condition variables replacing busy-wait sleep loops."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "operations-and-production-guide-alrios-arcore",
+      "order": 8,
+      "title": "Operations and Production Guide — ALRIOS / arcore",
+      "sections": [
+        {
+          "id": "overview-8",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Production deployment manual for Linux Debian 13 / Ubuntu servers, systemd daemon management, and high-concurrency runtime operations."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-system-requirements",
+          "order": 2,
+          "title": "📋 1. System Requirements",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Distribution: Debian 13 (Trixie) / Ubuntu 22.04 LTS +",
+                "Architecture: x86_64",
+                "Glibc: >= 2.34",
+                "Essential Packages: libssl3, libzstd1, zlib1g, openssl, curl"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-kernel-tools-compilation",
+          "order": 3,
+          "title": "🛠️ 2. Kernel & Tools Compilation",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Complete build of ALRIOS kernel supervisor and developer tools\nbash build_linux.sh"
+            },
+            {
+              "type": "paragraph",
+              "text": "Compiled binaries are placed in arcore/:"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "arcore/arcore (Master supervisor daemon)",
+                "arcore/alrios (Unified CLI control tool)",
+                "arcore/armake (Modular application packager)",
+                "arcore/arpm (Package manager)"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-production-supervisor-deployment",
+          "order": 4,
+          "title": "⚙️ 3. Production Supervisor Deployment",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The arcore daemon orchestrates the lifecycle of all modular application packages (.arapp)."
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Start supervisor in background\n./alrios power on\n\n# Verify active status and process table\n./alrios status\n\n# Graceful shutdown\n./alrios power off"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-systemd-service-integration",
+          "order": 5,
+          "title": "🚀 4. Systemd Service Integration",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "To run the ALRIOS supervisor as a persistent system-level daemon:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# 1. Install service unit to systemd\nsudo cp alrios.service /etc/systemd/system/\n\n# 2. Reload daemon registry and enable autostart on boot\nsudo systemctl daemon-reload\nsudo systemctl enable --now alrios\n\n# 3. Check service health\nsudo systemctl status alrios"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "5-resource-limits-system-hardening",
+          "order": 6,
+          "title": "🔒 5. Resource Limits & System Hardening",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "For high-concurrency operations (supporting up to 65,536 concurrent connections):"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Increase system-wide open file descriptor limit\nsudo sysctl -w fs.file-max=2097152\n\n# Configure security limits (/etc/security/limits.conf)\n# * soft nofile 65536\n# * hard nofile 65536"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "/proc Process Visibility Isolation (hidepid=2)"
+            },
+            {
+              "type": "paragraph",
+              "text": "To prevent isolated application UIDs (61000–65000) from inspecting /proc/<pid> entries of other applications or core services, mount /proc with hidepid=2,gid=alrios_monitor:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# 1. Create monitoring group for authorized supervisor/audit tools\nsudo groupadd --system alrios_monitor\nsudo usermod -aG alrios_monitor alrios\n\n# 2. Remount /proc immediately and persist in /etc/fstab\nsudo mount -o remount,hidepid=2,gid=alrios_monitor /proc\n# /etc/fstab entry:\n# proc  /proc  proc  defaults,hidepid=2,gid=alrios_monitor  0  0"
+            },
+            {
+              "type": "paragraph",
+              "text": "You can verify at runtime using alrios_sandbox_verify_proc_hidepid() (returns 1 when /proc is mounted with hidepid=2/hidepid=invisible)."
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "paragraph",
+              "text": "Engineered by ALRI Development. Governed by ALRI GROUP © 2026 — All rights reserved."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alrios-arcore-documentation",
+      "order": 9,
+      "title": "ALRIOS / arcore Documentation",
+      "sections": [
+        {
+          "id": "overview-9",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "High-Performance Native Operating System & Microservice Platform Powered by ARWS."
+            },
+            {
+              "type": "paragraph",
+              "text": "Developed and maintained by ALRIGROUP."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "architecture-overview",
+          "order": 2,
+          "title": "Architecture Overview",
+          "blocks": [
+            {
+              "type": "code",
+              "language": "",
+              "code": "┌─────────────────┐       ┌────────────────────────────────────────────────────────┐\n│     Browser     │──────▶│ ARWS Gateway (arws.arapp)                              │\n│  (HTTP / HTTPS) │       │ - Ports: 8080 (HTTP) / 443 (HTTPS) / 9500 (IPC)       │\n│                 │       │ - 65,536 Concurrent Connections                        │\n│                 │       │ - Sharded In-Memory Cache (16 Shards)                  │\n└─────────────────┘       └───────────┬──────────────┬──────────────┬──────────────┘\n                                      │              │              │\n                   ┌──────────────────▼──┐    ┌──────▼───────┐ ┌────▼─────────────┐\n                   │ arwe web apps       │    │ arcdn        │ │ ardb             │\n                   │ (React SPA + ARWE)  │    │ Static CDN   │ │ Database Engine  │\n                   └─────────────────────┘    └──────────────┘ └──────────────────┘"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "linux-wsl-installation-setup-guide",
+          "order": 3,
+          "title": "Linux / WSL Installation & Setup Guide",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1. Install System Dependencies"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "sudo apt update && sudo apt install -y cmake gcc make libssl-dev pkg-config nodejs npm curl"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2. Build Ecosystem"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "bash build_linux.sh"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "3. Start & Verify Server"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "./alrios power on\n./alrios status"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "windows-installation-setup-guide",
+          "order": 4,
+          "title": "Windows Installation & Setup Guide",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1. Requirements"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Visual Studio 2022 (with C++ support) or MSVC.",
+                "CMake (3.20+), Node.js (18+), and Python 3."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2. Build via MSVC Command Prompt"
+            },
+            {
+              "type": "code",
+              "language": "cmd",
+              "code": "build.bat"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "documentation",
+          "order": 5,
+          "title": "Documentation",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Developer Guide & IPC Specification: .arapp package creation and IPC protocol.",
+                "Complete Features Catalog: Full technical catalog of all core subsystems.",
+                "Windows Portability & Parity Specification: Architectural mapping and Win32 isolation implementation.",
+                "System Implementation Readiness Matrix: Verified subsystems and verification state.",
+                "Production & Deployment Guide: Deployment manual for Linux/Windows enterprise servers.",
+                "System Requirements: Complete software dependencies list.",
+                "ARKernel Specification: OS Hardware Abstraction Layer.",
+                "Core Daemon (arcore): Lifecycle manager and service runner.",
+                "Developer Tools (armake & arinstall): Package manager and runtime installer.",
+                "CLI Command Reference: Command-line interface reference guide.",
+                "Recommended Applications: List of public apps with descriptions and install instructions."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "credits-governance-2",
+          "order": 6,
+          "title": "🏢 Credits & Governance",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Engineering & Architecture: ALRI Development (Systems & Core Runtime Division)",
+                "Holding & Asset Management: ALRI Group (Parent Holding Company)",
+                "Official Website: https://alrigroup.com/",
+                "License: Governed by ARGLP (ALRI GROUP LICENSE PERMISSIVE - Version 2). See LICENSE for full terms."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recommended-applications-for-alrios",
+      "order": 10,
+      "title": "Recommended Applications for ALRIOS",
+      "sections": [
+        {
+          "id": "overview-10",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "This document lists the public, open-source applications recommended for use with ALRIOS."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "arcdn",
+          "order": 2,
+          "title": "ARCDN",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Purpose: Native Static File Server & CDN Language: C License: ARGLP Description: High-performance static file server with TLS support, hot reloading, and minimal footprint. Ideal for serving assets, media, and web content."
+            },
+            {
+              "type": "paragraph",
+              "text": "Installation:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "git clone https://github.com/alrigroup/alrios.git\ncd alrios\ngit submodule update --init --recursive\narmake build arcdn"
+            },
+            {
+              "type": "paragraph",
+              "text": "Repository: https://github.com/alrigroup/arcdn"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "ardb",
+          "order": 3,
+          "title": "ARDB",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Purpose: Native Linear Database Engine Language: C License: ARGLP Description: High-performance embedded database with PostgreSQL-compatible wire protocol (PGWire), built-in authentication, SQL firewall, and audit logging."
+            },
+            {
+              "type": "paragraph",
+              "text": "Installation:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "git clone https://github.com/alrigroup/alrios.git\ncd alrios\ngit submodule update --init --recursive\narmake build ardb"
+            },
+            {
+              "type": "paragraph",
+              "text": "Repository: https://github.com/alrigroup/ardb"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "arwe",
+          "order": 4,
+          "title": "ARWE",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Purpose: In-Memory Container Runtime & WASM Engine Language: C License: ARGLP Description: Compiler, bundler, and runtime for building web applications as native ALRIOS apps. Compiles .arhtml templates and JavaScript into optimized .arweb binary packages."
+            },
+            {
+              "type": "paragraph",
+              "text": "Installation:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "git clone https://github.com/alrigroup/alrios.git\ncd alrios\ngit submodule update --init --recursive\narmake build arwe"
+            },
+            {
+              "type": "paragraph",
+              "text": "Repository: https://github.com/alrigroup/arwe"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "arws",
+          "order": 5,
+          "title": "ARWS",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Purpose: High-Performance Reverse Proxy, Load Balancer & Stream Proxy Language: C License: ARGLP Description: Native C reverse proxy and load balancer with round-robin distribution, stream proxying, rate limiting, response caching, and TLS termination."
+            },
+            {
+              "type": "paragraph",
+              "text": "Installation:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "git clone https://github.com/alrigroup/alrios.git\ncd alrios\ngit submodule update --init --recursive\narmake build arws"
+            },
+            {
+              "type": "paragraph",
+              "text": "Repository: https://github.com/alrigroup/arws"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "license-notice",
+          "order": 6,
+          "title": "License Notice",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "All public applications are licensed under ARGLP (ALRI Group License Permissive). See each app's README for full license terms."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system-requirements-and-dependencies-alrios",
+      "order": 11,
+      "title": "System Requirements and Dependencies — ALRIOS",
+      "sections": [
+        {
+          "id": "overview-11",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "System environment requirements and developer build tools."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-runtime-packages-linux",
+          "order": 2,
+          "title": "📦 1. Runtime Packages (Linux)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "To run ALRIOS on a Linux server without compiling:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "sudo apt update && sudo apt install -y libssl3 libzstd1 zlib1g curl"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "libssl3: SSL/TLS encryption support for ARWS Gateway.",
+                "libzstd1 / zlib1g: Asset and package decompression.",
+                "curl: Health checks and diagnostic HTTP calls."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-build-packages-for-developers",
+          "order": 3,
+          "title": "🛠️ 2. Build Packages (For Developers)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "To compile the ecosystem from source:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "sudo apt install -y cmake gcc make libssl-dev pkg-config nodejs npm"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "cmake / make / gcc: C language compilation toolchain (C11).",
+                "libssl-dev: OpenSSL header files for compilation.",
+                "nodejs / npm: Required to build React SPA bundles (home.web, detroit.web)."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-windows-requirements",
+          "order": 4,
+          "title": "💻 3. Windows Requirements",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Compiler: Visual Studio 2022 / MSVC (cl.exe) or MinGW.",
+                "Tools: CMake (3.20+), Node.js (18+), Python (3.10+)."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "alrios-ecosystem-evolucao-arquitetural-e-roadmap-oficial-v1-1",
+      "order": 12,
+      "title": "ALRIOS Ecosystem — Evolução Arquitetural e Roadmap Oficial (v1.1+)",
+      "sections": [
+        {
+          "id": "overview-12",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Documento Estratégico de Engenharia e Especificações Futuras ALRIGROUP & ALRI Development"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-arauth-v2-matriz-de-perfis-de-seguranca-modelos-de-execucao",
+          "order": 2,
+          "title": "1. ARAUTH v2 — Matriz de Perfis de Segurança & Modelos de Execução",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "(Do Login Básico ao Nível Governamental / Militar com Criptografia Pós-Quântica)"
+            },
+            {
+              "type": "paragraph",
+              "text": "O arauth não impõe um modelo único rígido. Ele implementa 4 Tiers de Execução de Segurança, permitindo desde logins ultra-leves e sem atrito até o modo de paranoia máxima:"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "┌─────────────────────────────────────────────────────────────────────────────┐\n│                       ARAUTH SECURITY PROFILES MATRIX                       │\n├───────────────────┬───────────────────┬───────────────────┬─────────────────┤\n│    TIER 0: LITE   │ TIER 1: STANDARD  │ TIER 2: ENTERPRISE│ TIER 3: PARANOID│\n│   (Dev / Local)   │  (SaaS / Web App) │(Bancos / Fintechs)│(Gov / Defesa)   │\n├───────────────────┼───────────────────┼───────────────────┼─────────────────┤\n│ • User + Senha    │ • Senha + TOTP    │ • 2FA/3FA Obrigat.│ • 3FA + PQC     │\n│ • SFA Simples     │ • Magic Links     │ • WebAuthn/Passkey│ • FIPS 204      │\n│ • PBKDF2 / SHA-2  │ • Argon2id        │ • Device Binding  │   (ML-DSA-65)   │\n│ • JWT Clássico    │ • Ed25519 Token   │ • RTR + mTLS      │ • FIPS 203      │\n│ • Sessão longa    │ • 15 min TTL + RTR│ • Análise de Risco│   (ML-KEM-768)  │\n│                   │                   │   (Adaptive Auth) │ • Hardware Key  │\n│                   │                   │                   │ • Zero Trust IPC│\n└───────────────────┴───────────────────┴───────────────────┴─────────────────┘"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1.1 Fatores de Autenticação Suportados:"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Algo que você sabe (Knowledge): Senhas de alta entropia, PIN, Passphrases.",
+                "Algo que você tem (Possession): Hardware Keys (YubiKey / FIDO2), TOTP (Aegis/Google Auth), Smartcard PIV, SMS/Email descartável.",
+                "Algo que você é (Inherence): Biometria nativa WebAuthn (TouchID, FaceID, leitor biométrico Windows Hello).",
+                "Fatores Contextuais (Adaptive/Risk-Based): Validação contínua de IP, ASN, geolocalização e impressão digital de dispositivo."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "1.2 Os 4 Tiers Detalhados:"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "TIER 0: LITE (Single-Factor - SFA):",
+                "– Uso: Apps internos locais, ferramentas de dev, protótipos e softwares sem dados sensíveis.",
+                "– Mecânica: E-mail/User + Senha com PBKDF2/SHA-512 rápido. Sem 2FA obrigatório.",
+                "TIER 1: STANDARD (2FA Opcional / SaaS — Ex: ArgonGE):",
+                "– Uso: Escolas, plataformas web comerciais, dashboards de gestão.",
+                "– Mecânica: Argon2id para senhas + suporte a TOTP e Magic Links. Tokens assinados com Ed25519. Access Token curto (15m) + Refresh Token Rotation (RTR) em cookie HttpOnly.",
+                "TIER 2: ENTERPRISE (Fintech / Bancário / Compliance):",
+                "– Uso: Bancos, gateways de pagamento, prontuários médicos (LGPD/HIPAA).",
+                "– Mecânica: Passkeys / WebAuthn obrigatório (imune a phishing). Comunicação mTLS entre microsserviços. Autenticação Adaptativa baseada em risco com Step-Up Authentication (exige biometria/chave física em rotas de alto valor, como transferências ou exclusões em lote).",
+                "TIER 3: PARANOID / SOVEREIGN (Governo, Defesa e Infraestrutura Crítica):",
+                "– Uso: Sistemas militares, bancos centrais, governamentais ou no perfil SOVEREIGN-MAX do kernel.",
+                "– Mecânica: 3FA Obrigatório (Senha + Hardware Token + Biometria).",
+                "– Criptografia Pós-Quântica Nativa (PQC):",
+                "– Assinaturas de tokens e sessões com FIPS 204 ML-DSA-65.",
+                "– Enkapsulamento de chaves e trânsito com FIPS 203 ML-KEM-768.",
+                "– Trilha imutável em hash-chain no daemon ar_auditd."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-a-hierarquia-universal-de-permissoes-tenant-group-role-access",
+          "order": 3,
+          "title": "2. A Hierarquia Universal de Permissões (Tenant ➔ Group ➔ Role ➔ Access)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "(Inspirado no modelo de Grupos e Permissões do vRP/FiveM e AWS IAM)"
+            },
+            {
+              "type": "paragraph",
+              "text": "O backend das aplicações não consulta o banco de dados diretamente para checar acessos; ele faz perguntas declarativas para o arauth:"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "[ TENANT / EMPRESA ] (ex: \"alrigroup\", \"escola-objetivo\")\n        │\n        ├──▶ [ GRUPOS ] (ex: \"master\", \"staff\", \"professores\", \"financeiro\")\n        │         │\n        │         └── Cargos (Roles): \"ceo\", \"developer\", \"coordenador\"\n        │                   │\n        │                   └── Permissões/Flags: [\"provas.create\", \"provas.read\", \"*\"]\n        │\n        └──▶ [ USUÁRIO INDIVIDUAL ]\n                  ├── Pertence aos Grupos: [\"professores\"]\n                  ├── Herda automaticamente todos os acessos dos grupos\n                  │\n                  └── Exceções Individuais (Overrides):\n                        ├── + Permissão Extra: \"sistema.debug\" (apenas para esse usuário)\n                        └── - Negação Explícita: \"!provas.delete\" (bloqueio cirúrgico)"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.1 API Declarativa do App:"
+            },
+            {
+              "type": "code",
+              "language": "javascript",
+              "code": "// O app não sabe como a permissão foi calculada; ele só pergunta:\nif (!await arauth.hasPermission(userId, \"provas.delete\", { tenant: \"escola-xyz\" })) {\n    return res.status(403).json({ error: \"Acesso negado: requer 'provas.delete'\" });\n}"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Checagem Rápida em Memória (O(1)): As permissões são compiladas no login e validadas em microssegundos na RAM.",
+                "Suporte a Wildcard (*): Poder absoluto para grupos master."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-os-3-modos-de-operacao-do-arauth",
+          "order": 4,
+          "title": "3. Os 3 Modos de Operação do ARAUTH",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Modo Standalone / Embedded (Offline / Apps de Clientes):",
+                "– Qualquer app construído pela ALRIGROUP para clientes externos importa o arauth como motor próprio.",
+                "– Vínculo com a ALRIGROUP: ZERO. Totalmente offline e on-premises, sem telemetria. Os dados dos usuários e permissões ficam no banco local do cliente (storage/<app>/auth.db).",
+                "Modo Self-Hosted IdP (SSO Corporativo do Cliente):",
+                "– Empresas rodando ALRIOS podem subir seu próprio portal SSO privado (ex: auth.cliente.com).",
+                "Modo Federado Oficial (alriauth.web em auth.alrigroup.com):",
+                "– Serviço oficial de contas da ALRIGROUP para a nuvem."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-alriauth-web-o-portal-oficial-de-identidade-auth-alrigroup-com",
+          "order": 5,
+          "title": "4. ALRIAUTH.WEB — O Portal Oficial de Identidade (auth.alrigroup.com)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "(Evolução do antigo arapiauth remodelado)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Papel: É a casca visual e portal público da ALRIGROUP (equivalente ao account.google.com).",
+                "NÃO POSSUI LÓGICA DE NEGÓCIO PRÓPRIA (Pass-Through / Gateway / BFF):",
+                "– Não faz hashing manual nem inventa regras de banco; apenas recebe requisições HTTP do frontend e invoca o motor arauth.",
+                "Frontend Liquid Glass (ARWE):",
+                "– Telas modernas de login, cadastro rápido, recuperação de senha, MFA/Passkeys e consentimento SSO (\"Entrar com ALRIGROUP\").",
+                "APIs Enxutas (6 rotas fundamentais):",
+                "– POST /api/v1/auth/login",
+                "– POST /api/v1/auth/register",
+                "– GET /api/v1/auth/me",
+                "– POST /api/v1/auth/logout",
+                "– GET /oauth/authorize & POST /oauth/token (Fluxo SSO)",
+                "– GET /.well-known/jwks.json (Chave pública para validação offline de tokens)"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "5-arapiauth-v2-middleware-estatico-de-alta-performance",
+          "order": 6,
+          "title": "5. ARAPIAUTH v2 — Middleware Estático de Alta Performance",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Interceptador de rotas de API nas aplicações.",
+                "Validação Local na RAM (Zero Chamadas de Rede):",
+                "– Valida a assinatura assimétrica Ed25519 do Bearer Token em < 0.05ms na memória usando a chave pública.",
+                "Suporte Duplo: Tokens de usuários e chaves de microsserviços M2M (alri_live_xxxxxxxx)."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "6-ardb-v2-motor-de-armazenamento-universal-multi-modelo",
+          "order": 7,
+          "title": "6. ARDB v2 — Motor de Armazenamento Universal Multi-Modelo",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "6.1 \"One Engine, Multiple Protocols\""
+            },
+            {
+              "type": "paragraph",
+              "text": "Um único binário em C compilado no nó, consumindo menos de 30MB de RAM e expondo os protocolos padrão do mercado:"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "PostgreSQL Wire Protocol (Porta 5432): Compatível com DBeaver, TypeORM, Prisma, etc.",
+                "MySQL Wire Protocol (Porta 3306): Compatível com drivers e ecossistemas MySQL.",
+                "Redis RESP Protocol (Porta 6379): Cache ultrarrápido sem locks (Lock-free Atomic CAS), TTL, filas e Pub/Sub.",
+                "Motor de Grafos (IPC / GraphQL / Cypher): Vértices e arestas nativos em disco, sem JOINs caros."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "6.2 Multi-Tenancy e Concorrência:"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Isolamento automático de armazenamento: storage/<app>/data.db.",
+                "Modo WAL2 sem travamentos concorrentes e backups atômicos a quente com AES-256-GCM."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "8-ar-logd-subsistema-soberano-de-logs-obrigatorios-kernel-supervisor",
+          "order": 8,
+          "title": "8. AR_LOGD & Subsistema Soberano de Logs Obrigatórios (Kernel/Supervisor)",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "8.1 Motivação e Desacoplamento do Host"
+            },
+            {
+              "type": "paragraph",
+              "text": "O ALRIOS não deve depender do systemd-journald do Linux ou do Event Viewer do Windows para a observabilidade de seus processos. O supervisor (arcore) deve possuir um subsistema nativo de gerenciamento, rotação e isolamento de logs."
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "8.2 Estrutura Padronizada de Diretórios"
+            },
+            {
+              "type": "paragraph",
+              "text": "Todo aplicativo executado sob o ecossistema ALRIOS terá seus fluxos de saída obrigatoriamente redirecionados para:"
+            },
+            {
+              "type": "code",
+              "language": "",
+              "code": "/opt/alrios/arcore/logs/\n├── system/\n│   ├── arcore.log\n│   └── arws_access.log\n└── apps/\n    └── <app_id>/\n        ├── stdout.log         # Saída padrão capturada via pipe não-bloqueante\n        ├── stderr.log         # Erros capturados via pipe\n        ├── lifecycle.log      # Spawn, PID, restarts, OOM e exit codes\n        └── audit.log          # Hash-chain criptográfica SHA-256 (forense)"
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "8.3 Captura Obrigatória e Proteção de I/O"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Redirecionamento no Spawn (ar_process_spawn): Processos filhos não herdam o terminal; descritores 1 (stdout) e 2 (stderr) são ligados a pipes gerenciados pelo supervisor.",
+                "Ring Buffer Assíncrono em RAM: Leitura não-bloqueante via epoll/kqueue em worker dedicado para garantir que um aplicativo imprimindo em alta frequência jamais congele o loop principal do arcore.",
+                "Prevenção de Exaustão de Disco (Disk DoS):",
+                "– Rotação automática ao atingir 10 MB por arquivo (.1.log.gz).",
+                "– Quota máxima padrão de 50 MB por aplicação com rate-limiting defensivo ([LOG_RATE_LIMITED])."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "8.4 Interface CLI Unificada"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "alrios logs <app_id> (Últimas linhas)",
+                "alrios logs <app_id> -f (Follow em tempo real)",
+                "alrios logs <app_id> --stderr (Filtro exclusivo de erros)",
+                "alrios logs <app_id> --audit (Verificação de integridade da hash chain)"
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "9-backlog-ativo-topicos-em-analise",
+          "order": 9,
+          "title": "9. Backlog Ativo & Tópicos em Análise",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Criptografia Opcional de Pacotes .arapp: Especificação em andamento sobre proteção de propriedade intelectual, selamento por máquina (TPM/KEM) e carregamento direto em memória volátil (memfd_create lacrado)."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "developer-tools-armake-arinstall",
+      "order": 13,
+      "title": "Developer Tools — armake & arinstall",
+      "sections": [
+        {
+          "id": "overview-13",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Ecosystem utilities for packaging and runtime installation."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-armake-application-packager",
+          "order": 2,
+          "title": "📦 1. armake — Application Packager",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "armake compresses application source code, manifests (.arappmake), and compiled binaries into single .arapp archives."
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Build an app package\narmake build src/apps/home.web arcore/apps/home.web.arapp\n\n# Extract an app package\narmake extract arcore/apps/home.web.arapp /tmp/extracted_app\n\n# List contents of an app package\narmake list arcore/apps/home.web.arapp"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-arinstall-runtime-installer",
+          "order": 3,
+          "title": "📥 2. arinstall — Runtime Installer",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "arinstall downloads, verifies, and installs isolated language runtimes (Node.js, Python, Java, Go, Lua, Ruby) into arcore/run/."
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Install all required runtimes\n./arcore/arinstall all\n\n# Install specific runtime\n./arcore/arinstall node"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-alrios-unified-cli-orchestrator",
+          "order": 4,
+          "title": "⚡ 3. alrios — Unified CLI & Orchestrator",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The main management binary for controlling the arcore daemon, apps, and ARWS load balancer:"
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Daemon Lifecycle\nalrios power on|off|reload\nalrios status                 # List running apps and processes\n\n# Application Management\nalrios start <app>\nalrios stop <app>\nalrios restart <app>\n\n# ARWS Gateway & Load Balancer Governance\nalrios arws status\nalrios arws upstream list\nalrios arws upstream add <pool> <host> <port> [weight=1] [backup=0|1]\nalrios arws upstream drain <pool> <host> <port> [1|0]\nalrios arws cfg reload\n\n# ALRI DB Sovereign Data Guardian Governance\nalrios ardb status              # Check engine, Postgres status and firewall state\nalrios ardb auth login <user>   # Generate 4-hour ephemeral session token with 2FA\nalrios ardb auth revoke <token> # Immediately invalidate an active session token\nalrios ardb user add <user> <pass> <tenant> [role]\nalrios ardb audit tail          # Real-time forensic query log stream\nalrios ardb audit verify        # Validate SHA-256 blockchain hash chain integrity\n\n# System Build & Updates\nalrios update all\nalrios build -p <SRC> [-o <OUT>]"
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-arpm-alrios-package-manager",
+          "order": 5,
+          "title": "🚀 4. arpm — ALRIOS Package Manager",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Native package and application lifecycle manager for the ALRIOS ecosystem. Supports remote binary downloads, building from remote/local source (.arappmake), updates with data persistence, and safe uninstalls."
+            },
+            {
+              "type": "code",
+              "language": "bash",
+              "code": "# Install pre-built .arapp from registry or URL\narpm install <app-name> [--autostart] [--start] [--force]\narpm install https://cdn.alrigroup.com/apps/app.arapp\n\n# Build and install directly from remote/local source (.arappmake)\narpm install-src https://github.com/alrigroup/ardcbot.git [--autostart] [--start]\narpm install-src github:alrigroup/ardcbot\n\n# Update applications (zero data-loss: storage/ is preserved)\narpm update <app-name>\narpm update --all\n\n# Safe uninstall\narpm uninstall <app-name>            # Preserves arcore/storage/<app>\narpm uninstall <app-name> --purge    # Wipes storage and persistent data\n\n# List and Search\narpm list                            # Formatted table of installed packages and sizes\narpm search <query>                  # Search remote registry catalogue\narpm info <app-name>                 # Show package metadata"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mapeamento-completo-de-portabilidade-linux-windows-alrios",
+      "order": 14,
+      "title": "Mapeamento Completo de Portabilidade Linux -> Windows (ALRIOS)",
+      "sections": [
+        {
+          "id": "overview-14",
+          "order": 1,
+          "title": "Overview",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Escopo: Auditoria arquitetural e de código-fonte estática em /home/alexsanderalri/Documentos/ALRIGROUP/ALRIOS Ecosystem/alrios. Objetivo: Mapear todos os componentes, chamadas de sistema, pressupostos de compilação, workflows e pipelines que atualmente tornam o ALRIOS restrito a Linux (Linux-only), definindo as adaptações necessárias para execução nativa e segura em Windows."
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "1-conclusao-executiva",
+          "order": 2,
+          "title": "1. Conclusão Executiva",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "O ecossistema ALRIOS possui uma fundação parcial para Win32 no HAL (src/platform/hal/windows/), mas não oferece suporte Windows funcional e seguro equivalente ao Linux no momento."
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Substituição por Stubs Nulos: Módulos críticos do sistema (IPC v2, Guest Channel, Sandboxing, Sovereign Loader, Atomic Swap e Socket Handover) são deliberadamente substituídos no Windows por stubs que retornam erro imediato (-1, _UNSUPPORTED ou _PLATFORM).",
+                "Bloqueio de Compilação MSVC: Diversas bibliotecas (arsdk_app, arsensitive_mem, arvault_store, arindex, ardeploy, daemons) incluem e utilizam incondicionalmente headers e chamadas POSIX (unistd.h, fcntl.h, poll.h, pthread.h, madvise, openat, O_NOFOLLOW, O_CLOEXEC, FICLONE).",
+                "Ausência de Equivalentes de Segurança: Isolamento com Seccomp e Landlock, execução de executáveis assinados em memória via memfd_create selado (F_ADD_SEALS) e monitoramento PSI (/proc/pressure/memory) não possuem correspondente implementado no Windows.",
+                "Instalador e Distribuição: O instalador Windows tenta baixar alrios-windows-x64-installer.zip, mas o workflow oficial do GitHub Actions compila e publica estritamente alrios-installer-linux-x64."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "2-matriz-de-bloqueios-e-incompatibilidades-diretas",
+          "order": 3,
+          "title": "2. Matriz de Bloqueios e Incompatibilidades Diretas",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "2.1 Código POSIX em Targets Globais (Bloqueadores de Build MSVC)"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Componente",
+                "Arquivos e Linhas",
+                "Causa POSIX / Linux-only",
+                "Adaptação Necessária para Windows"
+              ],
+              "rows": [
+                [
+                  "App SDK (arsdk_app)",
+                  "src/libraries/sdk/app.c:21-30, 105-116, 526-647, 742",
+                  "Inclui unistd.h, fcntl.h, poll.h, sockets POSIX; invoca fcntl(F_GET_SEALS), poll(), clock_gettime().",
+                  "Separar lógica de aplicação em núcleo portável e transporte de segredos via HANDLE / Named Pipe autenticado em vez de descritor int."
+                ],
+                [
+                  "Memória Sensível (arsensitive_mem)",
+                  "src/libraries/memory/sensitive.c:19-24, 33-44, 46-66, 73-96",
+                  "Usa pthread_mutex_t, PTHREAD_MUTEX_INITIALIZER, unistd.h e madvise(MADV_DONTDUMP).",
+                  "Migrar sincronização para HAL ou SRWLOCK; usar VirtualLock para prevenir swap e configurar Crash Dumps via WER."
+                ],
+                [
+                  "Vault Store (arvault_store)",
+                  "src/libraries/vault/store.c:19-32, 1081-1173, 1229-1241",
+                  "Depende de memfd para segredos; caminho de persistência Windows usa fopen sem ACLs equivalentes a 0600.",
+                  "Usar CreateFileMappingW com DACL restritiva ou Named Pipe para IPC; aplicar DACLs explícitas para usuário/serviço no armazenamento."
+                ],
+                [
+                  "Index & Layering (arindex, ardeploy)",
+                  "src/libraries/package/index.c:13-19, 436-446src/libraries/package/index_writer.c:12-22, 302-322src/libraries/deploy/layering.c:16-31, 138-174, 314-530",
+                  "Uso de descritores relativos: openat(), O_NOFOLLOW, O_CLOEXEC, fchmodat(), mkstemp(), dirent.h, ioctl(FICLONE).",
+                  "Implementar operações de filesystem baseadas em HANDLE via CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT), validação de reparse points e ACLs."
+                ],
+                [
+                  "Auditoria e Daemons",
+                  "src/libraries/audit/hash_chain.c:15-23, 323-355src/daemons/ar_auditd/main.c:18-23src/daemons/ar_chronod/main.c:16-23src/daemons/ar_cored/main.c:20-25src/daemons/ar_eventd/main.c:17-28",
+                  "Uso de locks POSIX fcntl(), descritores Unix, AF_UNIX, sinais POSIX e poll().",
+                  "Portar locking para LockFileEx, IPC para Named Pipes locais autenticados e lifecycle para Service Control Manager (SCM)."
+                ],
+                [
+                  "Daemon de Recursos (ar_resourced)",
+                  "src/daemons/ar_resourced/main.c:111-116src/libraries/resources/psi.c:307-313",
+                  "Requer leitura estrita de /proc/pressure/memory (Linux PSI). Falha imediatamente fora do Linux.",
+                  "Abstrair métrica de pressão de memória: no Windows, utilizar GlobalMemoryStatusEx, GetPerformanceInfo e contadores de Job Object."
+                ],
+                [
+                  "Merge do SDK",
+                  "src/CMakeLists.txt:346-405",
+                  "Script de empacotamento chama ar -x, ar qc e ranlib, incompatíveis com o lib.exe do MSVC.",
+                  "Utilizar branch específica para MSVC chamando lib.exe ou exportar targets estáticos sem unificação destrutiva de .a."
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "3-stubs-nulos-existentes-no-windows-criticos-para-runtime",
+          "order": 4,
+          "title": "3. Stubs Nulos Existentes no Windows (Críticos para Runtime)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Quando o CMake é configurado fora do Linux, os seguintes arquivos são selecionados:"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "Módulo",
+                "Arquivo de Stub Windows",
+                "Impacto no Funcionamento"
+              ],
+              "rows": [
+                [
+                  "Canal de IPC v2",
+                  "src/libraries/ipc/ipc_channel_unsupported.c",
+                  "Todas as operações de leitura/escrita retornam -1. Comunicação entre componentes inoperante."
+                ],
+                [
+                  "Multiplexador IPC",
+                  "src/libraries/ipc/epoll_multiplexer_unsupported.c",
+                  "Espera de eventos assíncronos não suportada (depende de epoll)."
+                ],
+                [
+                  "Memloader",
+                  "src/libraries/loader/memloader_unsupported.c",
+                  "Não executa código a partir de memória selada (memfd)."
+                ],
+                [
+                  "Sovereign Loader",
+                  "src/libraries/loader/sovereign_loader_unsupported.c",
+                  "Staging e verificação de integridade de .arapp falham com erro de plataforma."
+                ],
+                [
+                  "Montagens de Sandbox",
+                  "src/libraries/sandbox/mounts_unsupported.c",
+                  "Isolamento de diretórios, namespaces privados e chroot inoperantes."
+                ],
+                [
+                  "Isolamento de Processo",
+                  "Target ausente no Windows",
+                  "Seccomp, cgroups v2 e namespaces Linux não existem no Windows."
+                ],
+                [
+                  "Devmode Jail",
+                  "src/libraries/sandbox/devmode_jail_unsupported.c",
+                  "Ambiente controlado para desenvolvimento falha ao iniciar."
+                ],
+                [
+                  "Passagem de Descritor",
+                  "src/libraries/deploy/fd_pass_unsupported.c",
+                  "Não transfere sockets abertos entre processos (sem SCM_RIGHTS)."
+                ],
+                [
+                  "Socket Handover",
+                  "src/libraries/supervisor/socket_handover_unsupported.c",
+                  "Atualização zero-downtime falha ao transferir o listener do socket."
+                ],
+                [
+                  "Drain de Conexões",
+                  "src/libraries/deploy/drain_unsupported.c",
+                  "Não realiza esvaziamento gracioso de conexões ativas."
+                ],
+                [
+                  "Atomic Swap de Versão",
+                  "src/libraries/deploy/atomic_swap_unsupported.c",
+                  "Não existe ativação atômica de nova release via symlink atômico."
+                ],
+                [
+                  "Guest Channel & Router",
+                  "src/libraries/ipc/guest_channel_unsupported.csrc/libraries/supervisor/guest_router_unsupported.c",
+                  "Roteamento de mensagens host <-> guest e controle do supervisor inoperantes."
+                ],
+                [
+                  "Hooks de Ciclo de Vida",
+                  "src/libraries/hooks/hooks_unsupported.c",
+                  "Hooks pós-instalação e pré-ativação desativados."
+                ]
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "4-auditoria-de-falhas-no-hal-windows-atual-src-platform-hal-windows",
+          "order": 5,
+          "title": "4. Auditoria de Falhas no HAL Windows Atual (src/platform/hal/windows/)",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "Embora exista código Win32 implementado, identificamos vulnerabilidades e limitações técnicas:"
+            },
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Uso Indiscriminado de APIs ANSI e Buffers MAX_PATH:",
+                "– file.c, fs.c, module.c, process.c: utilizam CreateDirectoryA, CreateFileA, LoadLibraryA, CreateProcessA e buffers estáticos de 260 bytes.",
+                "– Risco: Corrupção de caminhos Unicode (acentos, diretórios internacionais), estouro de buffer e falhas em caminhos longos (> 260 caracteres).",
+                "– Correção: Migrar integralmente para APIs Unicode (*W), conversão estrita de UTF-8 via MultiByteToWideChar, e alocação dinâmica.",
+                "Truncamento de Handles de Socket (SOCKET -> int):",
+                "– src/platform/hal/windows/socket.c: Faz cast de SOCKET (que é UINT_PTR de 64 bits no Windows x64) para int de 32 bits ((int)s, (SOCKET)fd).",
+                "– Risco: Truncamento do handle, corrupção de descritores, I/O em conexões trocadas e comportamento indefinido.",
+                "– Correção: Criar tipo abstrato ar_socket_handle_t mantendo integridade de uintptr_t.",
+                "Multiplexação por select() com FD_SETSIZE:",
+                "– src/platform/hal/windows/poll.c: Emula poll utilizando select().",
+                "– Risco: Limite máximo rígido de 64 sockets por conjunto (FD_SETSIZE), complexidade $O(N)$ e ausência de escalabilidade.",
+                "– Correção: Reescrever o backend de I/O assíncrono para I/O Completion Ports (IOCP).",
+                "Sinais e Encerramento Forçado de Processos:",
+                "– process.c: Tanto AR_PROCESS_SIGNAL_TERM quanto KILL executam TerminateProcess(). Não há protocolo de encerramento gracioso.",
+                "– HUP não é suportado, quebrando o mecanismo de recarregamento sem reinicialização.",
+                "– Janela de corrida na criação de processos associados a Job Objects (devem ser criados suspensos com CREATE_SUSPENDED, vinculados ao Job Object e somente então resumidos).",
+                "Criação de Threads via CreateThread:",
+                "– thread.c: Usa CreateThread diretamente em vez de _beginthreadex, o que pode causar vazamento de recursos na CRT C/C++."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "5-scripts-infraestrutura-e-instalacao",
+          "order": 6,
+          "title": "5. Scripts, Infraestrutura e Instalação",
+          "blocks": [
+            {
+              "type": "list",
+              "ordered": true,
+              "items": [
+                "Scripts .bat Inseguros:",
+                "– stop.bat: Executa taskkill /f /im node.exe, python.exe e encerra PIDs vinculados a portas locais indiscriminadamente, podendo derrubar serviços de terceiros do desenvolvedor.",
+                "– build.bat: Força inclusão de C:\\Program Files\\Go\\bin, apaga db.sqlite e dados locais antes da compilação e não verifica pré-requisitos como OpenSSL.",
+                "Download Inseguro no Instalador Win32:",
+                "– src/commands/arinstall/installer_core.c: Utiliza URLDownloadToFileA sem conferência prévia de hash SHA-512 ou assinatura digital do manifesto.",
+                "– Extração de ZIP (extract_zip_to_dir) não valida retornos individuais e não possui defesa explícita contra Zip Slip em caminhos relativos.",
+                "Ausência de Serviço Windows:",
+                "– O projeto possui alrios.service (Systemd para Linux), mas não implementa binário ou registro de Windows Service no Service Control Manager (SCM)."
+              ]
+            },
+            {
+              "type": "divider"
+            }
+          ]
+        },
+        {
+          "id": "6-roadmap-sequencial-para-implementacao-windows",
+          "order": 7,
+          "title": "6. Roadmap Sequencial para Implementação Windows",
+          "blocks": [
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Fase 0: Arquitetura e Contratos de Plataforma"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Definir perfis formais de suporte: Developer CLI vs. Runtime Completo vs. Windows Service.",
+                "Criar tipos opacos para handles no HAL (ar_file_t, ar_socket_t, ar_proc_t), eliminando o uso de int como identificador universal.",
+                "Especificar o modelo de entrega de segredos e execução no Windows (substituindo a semântica de memfd por staging autenticado em disco com DACL restrita)."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Fase 1: Portabilidade de Build (MSVC)"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Dividir bibliotecas com código POSIX (arsdk_app, arsensitive_mem, arvault_store, arindex, ardeploy) em núcleo comum e backends _linux.c / _windows.c.",
+                "Substituir o script de concatenação de arquivos estáticos (ar) no CMake por compatibilidade nativa com lib.exe.",
+                "Criar presets do CMake (windows-msvc-release) configurando include paths e bibliotecas do OpenSSL via vcpkg ou diretórios determinísticos."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Fase 2: HAL Windows Maduro e Seguro"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Migrar todas as funções de arquivo, diretório, módulo e processo no HAL para variantes Unicode (W) com paths UTF-8 normalizados.",
+                "Eliminar casts de SOCKET para int.",
+                "Criar backend IOCP para substituir a emulação via select().",
+                "Implementar criação atômica e segura de processos associados a Job Objects com token restrito."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Fase 3: IPC, Identidade Local e Isolamento"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Implementar transporte IPC sobre Named Pipes locais restritos (PIPE_REJECT_REMOTE_CLIENTS) com verificação do SID/PID do chamador.",
+                "Substituir SCM_RIGHTS por transferência controlada de sockets via WSADuplicateSocket e handles via DuplicateHandle.",
+                "Implementar arsandbox_windows utilizando AppContainer, tokens restritos, Job Objects e políticas de mitigação de processos."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Fase 4: Deploy, Serviço e Instalador"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Implementar ativação atômica de versões no Windows usando arquivos ponteiro com ReplaceFileW.",
+                "Criar host de serviço Windows integrado ao SCM.",
+                "Atualizar o instalador arinstall para validar assinaturas criptográficas dos pacotes baixados e extrair arquivos com proteção de ACLs.",
+                "Corrigir scripts .bat para operar exclusivamente sobre os processos da instância do ALRIOS via Job Objects."
+              ]
+            },
+            {
+              "type": "heading",
+              "level": 3,
+              "text": "Fase 5: CI/CD e Validação"
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "items": [
+                "Configurar runner windows-latest obrigatório no GitHub Actions.",
+                "Habilitar compilação MSVC com /W4 /WX.",
+                "Executar testes automatizados em ambiente Windows limpo antes de gerar qualquer release pública."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "source": {
+    "docs_ref": "8fe5854e2a8b2dcb1e156c1b193e6c2c7f36cb2f",
+    "docs_updated_at": "2026-12-10T02:08:58.000Z",
+    "ownership": {
+      "path": "alri-responsibility.arord",
+      "sha256": "c3de3f4d38b7e676ca4670a24590ce452b77fc92fa364cb5d2ca03cb92779a34"
+    }
+  }
+}

@@ -19,6 +19,8 @@
 
 ---
 
+> **Company:** ALRI Group | **Division:** ALRI Development | **Team:** Core Infrastructure | **Lead:** @alexsanderalri | **License:** ARGLP
+
 ## ⚡ Overview
 
 **ALRIOS** is an ultra-high-performance sovereign operating system kernel and native microservice platform engineered to handle **65,536 concurrent connections**, featuring **Upstream TCP Connection Pooling**, **Sharded In-Memory Cache**, and native modular containerization (`.arapp`).
