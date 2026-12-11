@@ -227,8 +227,9 @@ static void print_usage(void) {
   printf("ALRIOS CLI v1.0.0\n\n");
   printf("Uso:\n");
   printf("  alrios power on|off|reload       (gerencia ciclo de vida do kernel arcore)\n");
-  printf("  alrios status                    (alias: list - status dos daemons)\n");
+  printf("  alrios status [app]              (alias: list - status dos daemons)\n");
   printf("  alrios list                      (lista processos e daemons do kernel)\n");
+  printf("  alrios doctor <app>              (diagnostico de manifesto, runtime, entry, politica)\n");
   printf("  alrios start <app>               (inicia um aplicativo)\n");
   printf("  alrios stop <app>                (interrompe um aplicativo)\n");
   printf("  alrios restart <app>             (reinicia um aplicativo)\n");
@@ -255,11 +256,19 @@ static int send_and_print(int fd, int type, const char *payload) {
   uint32_t rlen = sizeof(buf);
   if (ar_ipc_recv_frame(fd, &rtype, buf, &rlen) < 0)
     return -1;
+  if (rlen >= sizeof(buf)) rlen = sizeof(buf) - 1;
   buf[rlen] = '\0';
   printf("%s\n", buf);
-  return (rtype == IPC_RESPONSE || rtype == IPC_QUERY_RESP || rtype == IPC_ACK)
-             ? 0
-             : 1;
+
+  if (rtype == IPC_RESPONSE || rtype == IPC_QUERY_RESP || rtype == IPC_ACK)
+    return 0;
+
+  /* Structured control-channel failures start with "code=N" so the CLI can
+   * return distinct exit codes (2 = not found, 3 = execution, 4 = policy). */
+  const char *code = strstr((const char *)buf, "code=");
+  if (code && code[5] >= '0' && code[5] <= '9')
+    return atoi(code + 5);
+  return 1;
 }
 
 static int run_ctl(int type, const char *payload) {
@@ -889,8 +898,22 @@ int main(int argc, char *argv[]) {
   if (strcmp(a1, "logs") == 0 || strcmp(a1, "log") == 0)
     return cmd_logs(argc, argv);
 
-  if (strcmp(a1, "status") == 0 || strcmp(a1, "list") == 0)
+  if (strcmp(a1, "status") == 0) {
+    if (argc >= 3 && argv[2][0] != '\0')
+      return run_ctl(IPC_CTL_STATUS_DETAIL, argv[2]);
     return run_ctl(IPC_CTL_LIST, NULL);
+  }
+
+  if (strcmp(a1, "list") == 0)
+    return run_ctl(IPC_CTL_LIST, NULL);
+
+  if (strcmp(a1, "doctor") == 0) {
+    if (argc < 3) {
+      printf("Uso: alrios doctor <app>\n");
+      return 1;
+    }
+    return run_ctl(IPC_CTL_DOCTOR, argv[2]);
+  }
 
   if (strcmp(a1, "power") == 0) {
     if (argc < 3) {

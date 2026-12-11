@@ -32,11 +32,19 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
 #include <time.h>
 #include <fcntl.h>
 #include <errno.h>
+
+#ifndef R_OK
+#define R_OK 4
+#endif
+#ifndef W_OK
+#define W_OK 2
+#endif
 
 #define RST "\033[0m"
 #define RED "\033[31m"
@@ -56,6 +64,8 @@
     #include <unistd.h>
     #include <sys/stat.h>
     #include <sys/prctl.h>
+    #include <sys/socket.h>
+    #include <netinet/in.h>
     #include <signal.h>
 #endif
 
@@ -609,6 +619,103 @@ static void ar_log_app_event(ar_supervisor_context_t *ctx, const char *app_name,
     }
 }
 
+static void json_escape(const char *in, char *out, size_t out_size) {
+    size_t used = 0;
+    if (!out || out_size == 0) return;
+    out[0] = '\0';
+    if (!in) return;
+    for (const unsigned char *p = (const unsigned char *)in; *p; ++p) {
+        const char *esc = NULL;
+        char tmp[8];
+        switch (*p) {
+            case '"': esc = "\\\""; break;
+            case '\\': esc = "\\\\"; break;
+            case '\n': esc = "\\n"; break;
+            case '\r': esc = "\\r"; break;
+            case '\t': esc = "\\t"; break;
+            default:
+                if (*p < 0x20) {
+                    snprintf(tmp, sizeof(tmp), "\\u%04x", (unsigned)*p);
+                    esc = tmp;
+                }
+                break;
+        }
+        if (esc) {
+            size_t len = strlen(esc);
+            if (used + len + 1 >= out_size) break;
+            memcpy(out + used, esc, len);
+            used += len;
+        } else {
+            if (used + 2 >= out_size) break;
+            out[used++] = (char)*p;
+        }
+    }
+    out[used] = '\0';
+}
+
+/* Persist a failed start even when the process never exists. This is the
+ * operator-facing source of truth for `alrios start` / `alrios doctor`. */
+static void app_record_failure(ar_supervisor_context_t *ctx, loader_app_t *a,
+                               const char *stage, int error_code, const char *detail) {
+    if (!a) return;
+
+    snprintf(a->last_start_stage, sizeof(a->last_start_stage), "%s",
+             stage && stage[0] ? stage : "UNKNOWN");
+    a->last_start_errno = error_code;
+    snprintf(a->last_error, sizeof(a->last_error), "%s",
+             detail && detail[0] ? detail : "unknown failure");
+    a->pid = 0;
+    a->state = APP_CRASHED;
+
+    if (ctx) {
+        int out_fd = -1, err_fd = -1;
+        ar_ensure_app_log_files(ctx, a->name, &out_fd, &err_fd);
+        if (out_fd >= 0) close(out_fd);
+        if (err_fd >= 0) close(err_fd);
+
+        char dir[1024];
+        snprintf(dir, sizeof(dir), "%s%clogs%capps%c%s", ctx->base_dir, PATH_SEP,
+                 PATH_SEP, PATH_SEP, a->name);
+        char json_path[1100];
+        snprintf(json_path, sizeof(json_path), "%s%cfailure.json", dir, PATH_SEP);
+
+        char esc_detail[1024];
+        char esc_error[256];
+        char ts[64] = {0};
+        json_escape(a->last_error, esc_detail, sizeof(esc_detail));
+        json_escape(strerror(error_code > 0 ? error_code : 0), esc_error, sizeof(esc_error));
+        ar_log_format_timestamp(ts, sizeof(ts));
+
+        FILE *f = fopen(json_path, "w");
+        if (f) {
+            fprintf(f,
+                    "{\n"
+                    "  \"app\": \"%s\",\n"
+                    "  \"stage\": \"%s\",\n"
+                    "  \"errno\": %d,\n"
+                    "  \"error\": \"%s\",\n"
+                    "  \"detail\": \"%s\",\n"
+                    "  \"timestamp\": \"%s\"\n"
+                    "}\n",
+                    a->name, a->last_start_stage, a->last_start_errno,
+                    esc_error, esc_detail, ts);
+            fclose(f);
+        }
+
+        char lifecycle[768];
+        snprintf(lifecycle, sizeof(lifecycle),
+                 "Start failed: stage=%s errno=%d (%s) detail=%s",
+                 a->last_start_stage, a->last_start_errno,
+                 strerror(error_code > 0 ? error_code : 0), a->last_error);
+        ar_log_app_event(ctx, a->name, 0, lifecycle);
+    }
+
+    alri_printf("    " RED "x" RST " " BLD "%s" RST " start failed: stage=" CYN "%s" RST
+                " errno=%d (%s) — %s\n",
+                a->name, a->last_start_stage, a->last_start_errno,
+                strerror(error_code > 0 ? error_code : 0), a->last_error);
+}
+
 static void close_app_pipes(loader_app_t *a) {
     if (!a) return;
 #ifdef _WIN32
@@ -750,7 +857,7 @@ static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
         }
     }
 
-    const char *rx_roots[12];
+    const char *rx_roots[32];
     size_t rx_count = 0U;
     if (app_dir && app_dir[0] != '\0' && access(app_dir, F_OK) == 0) {
         rx_roots[rx_count++] = app_dir;
@@ -759,9 +866,16 @@ static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
         rx_roots[rx_count++] = runtime_path;
     }
 
+    /* Runtime basics (node/python/etc.) plus the files the C library reads
+     * during startup and name resolution. Keep this list read-only and
+     * narrow: no whole /proc, no /sys. */
     static const char *const sys_rx_candidates[] = {
         "/lib", "/lib64", "/usr/lib", "/usr/lib64",
-        "/etc/ld.so.cache", "/dev/null", "/dev/urandom"
+        "/etc/ld.so.cache", "/dev/null", "/dev/urandom",
+        "/etc/ssl", "/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf",
+        "/etc/passwd", "/etc/group", "/etc/localtime",
+        "/proc/self", "/proc/cpuinfo", "/proc/meminfo",
+        "/sys/devices/system/cpu"
     };
     for (size_t i = 0U; i < sizeof(sys_rx_candidates) / sizeof(sys_rx_candidates[0]); ++i) {
         if (rx_count < (sizeof(rx_roots) / sizeof(rx_roots[0])) &&
@@ -835,13 +949,15 @@ static void spawn_survive_check(ar_supervisor_context_t *ctx, loader_app_t *a) {
         int code = 0;
         if (ar_process_wait_status(a->pid, &code) != 0) {
             int pid = a->pid;
+            char detail[160];
             handle_app_termination(ctx, a, code);
             if (code < 0)
-                alri_printf("    " RED "x" RST " " BLD "%s" RST " died right after start (pid %d, signal %d)\n",
-                            a->name, pid, -code);
-            else if (code > 0)
-                alri_printf("    " RED "x" RST " " BLD "%s" RST " died right after start (pid %d, exit code %d)\n",
-                            a->name, pid, code);
+                snprintf(detail, sizeof(detail),
+                         "process died right after start (pid %d, signal %d)", pid, -code);
+            else
+                snprintf(detail, sizeof(detail),
+                         "process died right after start (pid %d, exit code %d)", pid, code);
+            app_record_failure(ctx, a, "SPAWN", EIO, detail);
             return;
         }
         ar_sleep_ms(50);
@@ -860,8 +976,8 @@ static int spawn_with_pipes(ar_supervisor_context_t *ctx,
     char **app_envp = NULL;
     size_t app_envp_count = 0;
     if (m && ar_supervisor_prepare_app_envp(ctx, m, &app_envp, &app_envp_count) != 0) {
-        if (a) { a->pid = 0; a->state = APP_CRASHED; }
-        ar_log_app_event(ctx, app_name, 0, "Vault secret injection failed (fail-closed)");
+        app_record_failure(ctx, a, "SPAWN", EACCES,
+                           "vault secret injection failed (fail-closed)");
         return -1;
     }
 
@@ -1005,17 +1121,19 @@ static void load_native(ar_supervisor_context_t *ctx, const ar_app_manifest_t *m
                         m->name, pid, libpath);
             spawn_survive_check(ctx, a);
         } else {
-            ar_log_app_event(ctx, m->name, 0, "Failed to spawn process");
-            if (a) { a->pid = 0; a->state = APP_CRASHED; }
-            alri_printf("    " RED "x" RST " Failed to start " BLD "%s" RST " (" DIM "%s" RST ")\n",
-                        m->name, libpath);
+            int child_errno = (pid < 0) ? -pid : EIO;
+            char detail[512];
+            snprintf(detail, sizeof(detail), "failed to execute native binary %s", libpath);
+            app_record_failure(ctx, a, "SPAWN", child_errno, detail);
         }
         return;
     }
 
     void *handle = ar_module_load(libpath);
     if (!handle) {
-        alri_printf("    " RED "x" RST " Failed to load " BLD "%s" RST "\n", m->name);
+        char detail[512];
+        snprintf(detail, sizeof(detail), "failed to load native binary %s", libpath);
+        app_record_failure(ctx, a, "ENTRY", ENOEXEC, detail);
         return;
     }
 
@@ -1042,26 +1160,32 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
 
     const char *rt_name = "?";
     const char *rt_path = NULL;
+    char rt_buf[1024] = {0};
     int extra_args = 0;
     switch (m->runtime) {
-        case AR_RUNTIME_PYTHON3:
-            rt_path = ar_path_find("python3"); rt_name = "python3"; extra_args = 1; break;
-        case AR_RUNTIME_NODE:
-            rt_path = ar_path_find("node");    rt_name = "node";    break;
-        case AR_RUNTIME_JAVA:
-            rt_path = ar_path_find("java");    rt_name = "java";    break;
-        case AR_RUNTIME_LUA:
-            rt_path = ar_path_find("lua");     rt_name = "lua";     break;
-        case AR_RUNTIME_RUBY:
-            rt_path = ar_path_find("ruby");    rt_name = "ruby";   break;
-        case AR_RUNTIME_GO:
-            rt_path = ar_path_find("go");      rt_name = "go";     break;
+        case AR_RUNTIME_PYTHON3: rt_name = "python3"; extra_args = 1; break;
+        case AR_RUNTIME_NODE:    rt_name = "node";    break;
+        case AR_RUNTIME_JAVA:    rt_name = "java";    break;
+        case AR_RUNTIME_LUA:     rt_name = "lua";     break;
+        case AR_RUNTIME_RUBY:    rt_name = "ruby";    break;
+        case AR_RUNTIME_GO:      rt_name = "go";      break;
         default:
+            app_record_failure(ctx, a, "MANIFEST", EINVAL, "unknown runtime in manifest");
             return;
     }
 
+    /* Resolve to an absolute path before isolation: execve() receives a
+     * non-NULL envp for apps with secrets, so a bare "node" would be looked
+     * up relative to the app directory. Landlock also needs the real binary
+     * path in its read/execute roots. */
+    if (ar_path_resolve(rt_name, rt_buf, sizeof(rt_buf)) == 0) {
+        rt_path = rt_buf;
+    }
     if (!rt_path) {
-        rt_path = rt_name;
+        char detail[256];
+        snprintf(detail, sizeof(detail), "runtime \"%s\" not found in PATH", rt_name);
+        app_record_failure(ctx, a, "RUNTIME_NOT_FOUND", ENOENT, detail);
+        return;
     }
 
     char *argv[6];
@@ -1087,17 +1211,18 @@ static void spawn_script(ar_supervisor_context_t *ctx, const ar_app_manifest_t *
             (void)ar_process_signal(pid, AR_PROCESS_SIGNAL_KILL, 0);
             (void)ar_process_wait(pid);
             if (a) { close_app_pipes(a); a->pid = 0; a->state = APP_CRASHED; }
-            ar_log_app_event(ctx, m->name, pid, "Failed to track process in group");
-            alri_printf("    " RED "x" RST " Failed to track " BLD "%s" RST " process\n", m->name);
+            app_record_failure(ctx, a, "TRACK", errno ? errno : EIO,
+                               "process started but could not be tracked");
             return;
         }
         if (a) { a->pid = pid; a->state = APP_RUNNING; }
         alri_printf("    " GRN "✓" RST " " BLD "%s" RST " started (" DIM "pid %d" RST ")\n", m->name, (int)pid);
         spawn_survive_check(ctx, a);
     } else {
-        ar_log_app_event(ctx, m->name, 0, "Failed to spawn script/runtime process");
-        if (a) { a->pid = 0; a->state = APP_CRASHED; }
-        alri_printf("    " RED "x" RST " Failed to start " BLD "%s" RST "\n", m->name);
+        int child_errno = (pid < 0) ? -pid : EIO;
+        char detail[512];
+        snprintf(detail, sizeof(detail), "failed to execute %s %s", rt_path, script_path);
+        app_record_failure(ctx, a, "SPAWN", child_errno, detail);
     }
 }
 
@@ -1239,11 +1364,8 @@ static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
     policy_result = ar_supervisor_policy_evaluate_package(
         ctx, a->package_path, policy_reason, sizeof(policy_reason));
     if (policy_result != ALRIOS_POLICY_OK) {
-        a->pid = 0;
-        a->state = APP_CRASHED;
-        alri_printf("    " RED "x" RST " Policy rejected " BLD "%s" RST
-                    " (rc=%d, %s)\n", a->name, policy_result,
-                    policy_reason[0] ? policy_reason : "fail-closed");
+        app_record_failure(ctx, a, "POLICY", EACCES,
+                           policy_reason[0] ? policy_reason : "policy rejected (fail-closed)");
         return;
     }
 
@@ -1261,26 +1383,27 @@ static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
     }
 
     if (ar_supervisor_verify_entrypoint_sha256(a->dir, entry, a->package_path) != 0) {
-        a->pid = 0;
-        a->state = APP_CRASHED;
-        alri_printf("    " RED "x" RST " Integrity rejected " BLD "%s" RST
-                    " (entrypoint SHA-256 mismatch or invalid file)\n", a->name);
+        app_record_failure(ctx, a, "INTEGRITY", EINVAL,
+                           "entrypoint SHA-256 mismatch or invalid file");
         return;
     }
 
     if (a->m.requires_count > 0) {
         int missing = 0;
+        char missing_name[AR_REQUIRE_MAX] = {0};
         for (int i = 0; i < a->m.requires_count; i++) {
             const char *req = a->m.requires[i];
             if (!ar_path_exists(req)) {
                 if (!missing) alri_printf("\n");
                 alri_printf("    " DIM "  needs:" RST " " RED "%s" RST " " DIM "(missing)" RST "\n", req);
+                snprintf(missing_name, sizeof(missing_name), "%s", req);
                 missing = 1;
             }
         }
         if (missing) {
-            alri_printf("    " DIM "  └─" RST " " RED "REJECTED" RST " — runtime(s) not in path\n");
-            a->state = APP_CRASHED;
+            char detail[160];
+            snprintf(detail, sizeof(detail), "required runtime/app \"%s\" is not registered", missing_name);
+            app_record_failure(ctx, a, "REQUIRES", ENOENT, detail);
             return;
         }
     }
@@ -1298,8 +1421,7 @@ static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
             spawn_script(ctx, &a->m, a->dir, a);
             break;
         default:
-            a->state = APP_CRASHED;
-            alri_printf(" " RED "?" RST " Unknown runtime\n");
+            app_record_failure(ctx, a, "MANIFEST", EINVAL, "unknown runtime in manifest");
             break;
     }
 }
@@ -1895,17 +2017,23 @@ int ar_supervisor_start_app(ar_supervisor_context_t *ctx, const char *name) {
         policy_result = ar_supervisor_policy_evaluate_package(
             ctx, a->package_path, policy_reason, sizeof(policy_reason));
         if (policy_result != ALRIOS_POLICY_OK) {
-            alri_printf("    " RED "x" RST " Policy rejected " BLD "%s" RST
-                        " (rc=%d, %s)\n", a->name, policy_result,
-                        policy_reason[0] ? policy_reason : "fail-closed");
+            app_record_failure(ctx, a, "POLICY", EACCES,
+                               policy_reason[0] ? policy_reason : "policy rejected (fail-closed)");
             return -1;
         }
-        return (ar_svc_start(name) == 0) ? 0 : -1;
+        if (ar_svc_start(name) != 0) {
+            app_record_failure(ctx, a, "SPAWN", EIO, "native service start failed");
+            return -1;
+        }
+        return 0;
     }
     if (a->state == APP_RUNNING) return 0;
     if (ctx->app_mutex) ar_mutex_lock(ctx->app_mutex);
     a->pid = 0;
     a->state = APP_STOPPED;
+    a->last_start_stage[0] = '\0';
+    a->last_start_errno = 0;
+    a->last_error[0] = '\0';
     ar_watchdog_reset(&a->watchdog);
     ar_ringbuf_reset(&a->ringbuf);
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
@@ -1962,9 +2090,15 @@ int ar_supervisor_restart_app(ar_supervisor_context_t *ctx, const char *name) {
         if (ar_supervisor_policy_evaluate_package(ctx, a->package_path, policy_reason,
                                                    sizeof(policy_reason)) !=
             ALRIOS_POLICY_OK) {
+            app_record_failure(ctx, a, "POLICY", EACCES,
+                               policy_reason[0] ? policy_reason : "policy rejected (fail-closed)");
             return -1;
         }
-        return (ar_svc_restart(name) == 0) ? 0 : -1;
+        if (ar_svc_restart(name) != 0) {
+            app_record_failure(ctx, a, "SPAWN", EIO, "native service restart failed");
+            return -1;
+        }
+        return 0;
     }
     ar_supervisor_stop_app(ctx, name);
     ar_sleep_ms(100);
@@ -1993,6 +2127,247 @@ int ar_supervisor_status_app(ar_supervisor_context_t *ctx, const char *name, cha
     if (out && size > 0)
         snprintf(out, (size_t)size, "%s", app_state_str(a));
     return 0;
+}
+
+int ar_supervisor_status_detail_app(ar_supervisor_context_t *ctx, const char *name,
+                                    char *out, int size) {
+    if (!ctx || !name || !out || size <= 0) return -1;
+    loader_app_t *a = ar_supervisor_find_app(ctx, name);
+    if (!a) return -1;
+
+    const char *runtime = "unknown";
+    switch (a->m.runtime) {
+        case AR_RUNTIME_NATIVE: runtime = "native"; break;
+        case AR_RUNTIME_PYTHON3: runtime = "python3"; break;
+        case AR_RUNTIME_NODE: runtime = "node"; break;
+        case AR_RUNTIME_JAVA: runtime = "java"; break;
+        case AR_RUNTIME_LUA: runtime = "lua"; break;
+        case AR_RUNTIME_RUBY: runtime = "ruby"; break;
+        case AR_RUNTIME_GO: runtime = "go"; break;
+        default: break;
+    }
+
+    snprintf(out, (size_t)size,
+             "APP: %s\n"
+             "STATE: %s\n"
+             "PID: %d\n"
+             "RUNTIME: %s\n"
+             "MANIFEST: %s\n"
+             "ENTRY: %s\n"
+             "LAST_STAGE: %s\n"
+             "LAST_ERRNO: %d (%s)\n"
+             "LAST_ERROR: %s\n",
+             a->name, app_state_str(a), a->pid, runtime,
+             a->package_path[0] ? a->package_path : "(none)",
+             a->m.entry[0] ? a->m.entry : "(none)",
+             a->last_start_stage[0] ? a->last_start_stage : "-",
+             a->last_start_errno,
+             strerror(a->last_start_errno > 0 ? a->last_start_errno : 0),
+             a->last_error[0] ? a->last_error : "-");
+    return 0;
+}
+
+int ar_supervisor_get_app_failure(ar_supervisor_context_t *ctx, const char *name,
+                                  char *stage, size_t stage_size, int *error_code,
+                                  char *detail, size_t detail_size) {
+    if (!ctx || !name) return -1;
+    loader_app_t *a = ar_supervisor_find_app(ctx, name);
+    if (!a) return -1;
+
+    if (stage && stage_size > 0)
+        snprintf(stage, stage_size, "%s",
+                 a->last_start_stage[0] ? a->last_start_stage : "UNKNOWN");
+    if (error_code) *error_code = a->last_start_errno;
+    if (detail && detail_size > 0)
+        snprintf(detail, detail_size, "%s",
+                 a->last_error[0] ? a->last_error : "unknown failure");
+    return 0;
+}
+
+static void doctor_add(char *out, int size, int *used, const char *fmt, ...) {
+    va_list ap;
+    int avail;
+    int written;
+
+    if (!out || !used || *used >= size - 1) return;
+    avail = size - *used;
+    va_start(ap, fmt);
+    written = vsnprintf(out + *used, (size_t)avail, fmt, ap);
+    va_end(ap);
+    if (written < 0) return;
+    if (written >= avail) {
+        *used = size - 1;
+    } else {
+        *used += written;
+    }
+}
+
+static int doctor_port_free(unsigned short port) {
+#ifdef _WIN32
+    (void)port;
+    return 1;
+#else
+    int fd;
+    int rc;
+    struct sockaddr_in addr;
+
+    if (port == 0) return 1;
+    fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return 0;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(port);
+    rc = bind(fd, (struct sockaddr *)&addr, sizeof(addr));
+    close(fd);
+    return rc == 0;
+#endif
+}
+
+int ar_supervisor_doctor_app(ar_supervisor_context_t *ctx, const char *name,
+                             char *out, int size) {
+    if (!ctx || !name || !out || size <= 0) return -1;
+    out[0] = '\0';
+
+    loader_app_t *a = ar_supervisor_find_app(ctx, name);
+    if (!a) {
+        snprintf(out, (size_t)size, "app '%s': NOT FOUND in the supervisor registry\n", name);
+        return -1;
+    }
+
+    int used = 0;
+    int issues = 0;
+    const char *runtime = "unknown";
+    char entry[AR_ENTRY_MAX] = {0};
+    char entry_path[1024] = {0};
+    char runtime_path[1024] = {0};
+
+    switch (a->m.runtime) {
+        case AR_RUNTIME_NATIVE: runtime = "native"; break;
+        case AR_RUNTIME_PYTHON3: runtime = "python3"; break;
+        case AR_RUNTIME_NODE: runtime = "node"; break;
+        case AR_RUNTIME_JAVA: runtime = "java"; break;
+        case AR_RUNTIME_LUA: runtime = "lua"; break;
+        case AR_RUNTIME_RUBY: runtime = "ruby"; break;
+        case AR_RUNTIME_GO: runtime = "go"; break;
+        default: break;
+    }
+
+    doctor_add(out, size, &used, "ALRIOS doctor — %s\n", a->name);
+    doctor_add(out, size, &used, "  manifest : %s (%s v%s)\n",
+               a->package_path[0] ? a->package_path : "(none)",
+               a->m.name[0] ? a->m.name : name,
+               a->m.version[0] ? a->m.version : "?");
+    doctor_add(out, size, &used, "  runtime  : %s\n", runtime);
+
+    if (a->m.runtime == AR_RUNTIME_NATIVE) {
+        char platform[32];
+        ar_platform_detect(platform, sizeof(platform));
+        if (ar_manifest_get_platform_entry(&a->m, platform, entry, sizeof(entry)) != 0 ||
+            entry[0] == '\0') {
+            snprintf(entry, sizeof(entry), "%s", a->m.entry);
+        }
+    } else {
+        snprintf(entry, sizeof(entry), "%s", a->m.entry);
+    }
+
+#ifdef _WIN32
+    snprintf(entry_path, sizeof(entry_path), "%s\\%s", a->dir, entry);
+#else
+    snprintf(entry_path, sizeof(entry_path), "%s/%s", a->dir, entry);
+#endif
+
+    if (entry[0] && access(entry_path, R_OK) == 0) {
+        doctor_add(out, size, &used, "  entry    : [ok] %s\n", entry_path);
+    } else {
+        doctor_add(out, size, &used, "  entry    : [fail] missing or unreadable: %s\n", entry_path);
+        issues++;
+    }
+
+    if (a->m.runtime == AR_RUNTIME_NATIVE) {
+        doctor_add(out, size, &used, "  resolve  : [ok] native binary\n");
+    } else if (runtime[0] != 'u' && ar_path_resolve(runtime, runtime_path, sizeof(runtime_path)) == 0) {
+        doctor_add(out, size, &used, "  resolve  : [ok] %s -> %s\n", runtime, runtime_path);
+    } else {
+        doctor_add(out, size, &used, "  resolve  : [fail] runtime \"%s\" not found in PATH\n", runtime);
+        issues++;
+    }
+
+    if (ar_supervisor_verify_entrypoint_sha256(a->dir, entry, a->package_path) == 0) {
+        doctor_add(out, size, &used, "  integrity: [ok] entrypoint SHA-256 matches package\n");
+    } else {
+        doctor_add(out, size, &used, "  integrity: [fail] entrypoint SHA-256 mismatch or invalid file\n");
+        issues++;
+    }
+
+    if (a->m.requires_count > 0) {
+        for (int i = 0; i < a->m.requires_count; i++) {
+            const char *req = a->m.requires[i];
+            if (ar_path_exists(req)) {
+                doctor_add(out, size, &used, "  requires : [ok] %s\n", req);
+            } else {
+                doctor_add(out, size, &used, "  requires : [fail] %s is not registered\n", req);
+                issues++;
+            }
+        }
+    } else {
+        doctor_add(out, size, &used, "  requires : [ok] none\n");
+    }
+
+    char policy_reason[160] = {0};
+    if (ar_supervisor_policy_evaluate_package(ctx, a->package_path, policy_reason,
+                                              sizeof(policy_reason)) == ALRIOS_POLICY_OK) {
+        doctor_add(out, size, &used, "  policy   : [ok]\n");
+    } else {
+        doctor_add(out, size, &used, "  policy   : [fail] %s\n",
+                   policy_reason[0] ? policy_reason : "rejected (fail-closed)");
+        issues++;
+    }
+
+    char data_dir[1024] = {0};
+    if (access("/var/lib/alrios/data", F_OK) == 0) {
+        snprintf(data_dir, sizeof(data_dir), "/var/lib/alrios/data/%s", a->name);
+    } else {
+        snprintf(data_dir, sizeof(data_dir), "%s%cdata%c%s", ctx->base_dir,
+                 PATH_SEP, PATH_SEP, a->name);
+    }
+    if (access(data_dir, F_OK) == 0) {
+        if (access(data_dir, W_OK) == 0)
+            doctor_add(out, size, &used, "  data     : [ok] %s (writable)\n", data_dir);
+        else {
+            doctor_add(out, size, &used, "  data     : [fail] %s is not writable\n", data_dir);
+            issues++;
+        }
+    } else {
+        doctor_add(out, size, &used, "  data     : [ok] %s (created on start)\n", data_dir);
+    }
+
+    if (a->state != APP_RUNNING) {
+        for (int i = 0; i < a->m.net_rule_count; i++) {
+            if (a->m.net_rules[i].kind != AR_NET_RULE_LISTEN) continue;
+            unsigned short port = a->m.net_rules[i].port;
+            if (doctor_port_free(port))
+                doctor_add(out, size, &used, "  port     : [ok] %u is free\n", (unsigned)port);
+            else {
+                doctor_add(out, size, &used, "  port     : [fail] %u is already in use\n", (unsigned)port);
+                issues++;
+            }
+        }
+    } else {
+        doctor_add(out, size, &used, "  port     : [skip] app is running\n");
+    }
+
+    if (a->last_start_stage[0]) {
+        doctor_add(out, size, &used,
+                   "  last_err : %s (errno %d: %s) — %s\n",
+                   a->last_start_stage, a->last_start_errno,
+                   strerror(a->last_start_errno > 0 ? a->last_start_errno : 0),
+                   a->last_error[0] ? a->last_error : "-");
+    }
+
+    doctor_add(out, size, &used, "  verdict  : %s (%d issue%s)\n",
+               issues == 0 ? "READY" : "FAILED", issues, issues == 1 ? "" : "s");
+    return issues == 0 ? 0 : -1;
 }
 
 void ar_supervisor_reap_apps(ar_supervisor_context_t *ctx) {

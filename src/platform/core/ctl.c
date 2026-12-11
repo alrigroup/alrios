@@ -21,12 +21,43 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <errno.h>
 
 static int ctl_server_fd = -1;
 static volatile int ctl_running = 0;
 
 static void send_result(int fd, int ok, const char *msg) {
     ar_ipc_send_frame(fd, ok ? IPC_RESPONSE : IPC_ERROR, msg, (uint32_t)strlen(msg) + 1);
+}
+
+static int failure_exit_code(const char *stage) {
+    if (!stage) return 3;
+    if (strcmp(stage, "NOT_FOUND") == 0) return 2;
+    if (strcmp(stage, "POLICY") == 0) return 4;
+    return 3;
+}
+
+static void send_start_failure(int fd, const char *app) {
+    char stage[32] = {0};
+    char detail[256] = {0};
+    int error_code = 0;
+    char msg[768];
+
+    if (loader_get_app_failure(app, stage, sizeof(stage), &error_code,
+                               detail, sizeof(detail)) != 0) {
+        snprintf(msg, sizeof(msg),
+                 "code=2 stage=NOT_FOUND errno=ENOENT detail=app '%s' is not registered",
+                 app);
+        send_result(fd, 0, msg);
+        return;
+    }
+
+    snprintf(msg, sizeof(msg),
+             "code=%d stage=%s errno=%d (%s) detail=%s hint=\"alrios doctor %s; alrios logs %s --stderr\"",
+             failure_exit_code(stage), stage, error_code,
+             strerror(error_code > 0 ? error_code : 0),
+             detail[0] ? detail : "unknown failure", app, app);
+    send_result(fd, 0, msg);
 }
 
 static void handle_frame(int fd, int type, const unsigned char *payload, uint32_t len) {
@@ -55,30 +86,60 @@ static void handle_frame(int fd, int type, const unsigned char *payload, uint32_
         }
 
         case IPC_CTL_START:
-            if (!name[0]) { send_result(fd, 0, "missing app name"); break; }
+            if (!name[0]) { send_result(fd, 0, "code=2 stage=NOT_FOUND detail=missing app name"); break; }
             if (loader_start_app(name) == 0) send_result(fd, 1, "ok");
-            else send_result(fd, 0, "start failed");
+            else send_start_failure(fd, name);
             break;
 
         case IPC_CTL_STOP:
-            if (!name[0]) { send_result(fd, 0, "missing app name"); break; }
-            if (loader_stop_app(name) == 0) send_result(fd, 1, "ok");
-            else send_result(fd, 0, "stop failed");
+            if (!name[0]) { send_result(fd, 0, "code=2 stage=NOT_FOUND detail=missing app name"); break; }
+            if (loader_stop_app(name) == 0) {
+                send_result(fd, 1, "ok");
+            } else {
+                char st[64];
+                if (loader_status_app(name, st, sizeof(st)) != 0)
+                    send_result(fd, 0, "code=2 stage=NOT_FOUND detail=app is not registered");
+                else
+                    send_result(fd, 0, "code=3 stage=STOP detail=stop failed");
+            }
             break;
 
         case IPC_CTL_RESTART:
-            if (!name[0]) { send_result(fd, 0, "missing app name"); break; }
+            if (!name[0]) { send_result(fd, 0, "code=2 stage=NOT_FOUND detail=missing app name"); break; }
             if (loader_restart_app(name) == 0) send_result(fd, 1, "ok");
-            else send_result(fd, 0, "restart failed");
+            else send_start_failure(fd, name);
             break;
 
         case IPC_CTL_STATUS: {
-            if (!name[0]) { send_result(fd, 0, "missing app name"); break; }
+            if (!name[0]) { send_result(fd, 0, "code=2 stage=NOT_FOUND detail=missing app name"); break; }
             char st[64];
             if (loader_status_app(name, st, sizeof(st)) == 0)
                 ar_ipc_send_frame(fd, IPC_RESPONSE, st, (uint32_t)strlen(st) + 1);
             else
-                send_result(fd, 0, "not found");
+                send_result(fd, 0, "code=2 stage=NOT_FOUND detail=app is not registered");
+            break;
+        }
+
+        case IPC_CTL_STATUS_DETAIL: {
+            if (!name[0]) { send_result(fd, 0, "code=2 stage=NOT_FOUND detail=missing app name"); break; }
+            char detail[2048];
+            if (loader_status_detail_app(name, detail, sizeof(detail)) == 0)
+                ar_ipc_send_frame(fd, IPC_RESPONSE, detail, (uint32_t)strlen(detail) + 1);
+            else
+                send_result(fd, 0, "code=2 stage=NOT_FOUND detail=app is not registered");
+            break;
+        }
+
+        case IPC_CTL_DOCTOR: {
+            if (!name[0]) { send_result(fd, 0, "code=2 stage=NOT_FOUND detail=missing app name"); break; }
+            char report[8192];
+            char st[64];
+            if (loader_status_app(name, st, sizeof(st)) != 0) {
+                send_result(fd, 0, "code=2 stage=NOT_FOUND detail=app is not registered");
+                break;
+            }
+            (void)loader_doctor_app(name, report, sizeof(report));
+            ar_ipc_send_frame(fd, IPC_RESPONSE, report, (uint32_t)strlen(report) + 1);
             break;
         }
 

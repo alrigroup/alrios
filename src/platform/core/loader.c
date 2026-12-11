@@ -93,6 +93,21 @@ int loader_status_app(const char *name, char *out, int size) {
     return ar_supervisor_status_app(loader_get_supervisor_context(), name, out, size);
 }
 
+int loader_status_detail_app(const char *name, char *out, int size) {
+    return ar_supervisor_status_detail_app(loader_get_supervisor_context(), name, out, size);
+}
+
+int loader_get_app_failure(const char *name, char *stage, size_t stage_size,
+                           int *error_code, char *detail, size_t detail_size) {
+    return ar_supervisor_get_app_failure(loader_get_supervisor_context(), name,
+                                         stage, stage_size, error_code,
+                                         detail, detail_size);
+}
+
+int loader_doctor_app(const char *name, char *out, int size) {
+    return ar_supervisor_doctor_app(loader_get_supervisor_context(), name, out, size);
+}
+
 int loader_power_reload(void) {
     return ar_supervisor_power_reload(loader_get_supervisor_context());
 }

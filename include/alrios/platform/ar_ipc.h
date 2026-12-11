@@ -35,6 +35,8 @@
 #define IPC_CTL_POWER_OFF     19
 #define IPC_CTL_POWER_RELOAD  20
 #define IPC_CTL_REFRESH       21
+#define IPC_CTL_STATUS_DETAIL 22
+#define IPC_CTL_DOCTOR        23
 
 /* Real-Time Zero-Downtime Hot-Reload Opcodes */
 #define IPC_DEPLOY_SUBMIT     0x20

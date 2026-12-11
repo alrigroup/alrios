@@ -53,6 +53,12 @@ void ar_supervisor_stop_all(ar_supervisor_context_t *ctx);
 int  ar_supervisor_restart_app(ar_supervisor_context_t *ctx, const char *name);
 int  ar_supervisor_list_apps(ar_supervisor_context_t *ctx, char *out, int size);
 int  ar_supervisor_status_app(ar_supervisor_context_t *ctx, const char *name, char *out, int size);
+int  ar_supervisor_status_detail_app(ar_supervisor_context_t *ctx, const char *name, char *out, int size);
+int  ar_supervisor_get_app_failure(ar_supervisor_context_t *ctx, const char *name,
+                                   char *stage, size_t stage_size, int *error_code,
+                                   char *detail, size_t detail_size);
+int  ar_supervisor_doctor_app(ar_supervisor_context_t *ctx, const char *name,
+                              char *out, int size);
 int  ar_supervisor_power_reload(ar_supervisor_context_t *ctx);
 int  ar_supervisor_refresh(ar_supervisor_context_t *ctx);
 void ar_supervisor_reap_apps(ar_supervisor_context_t *ctx);

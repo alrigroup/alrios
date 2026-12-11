@@ -50,6 +50,9 @@ typedef struct loader_app {
     int stderr_log_fd;
     int last_exit_code;
     int last_signal;
+    char last_start_stage[32];
+    int last_start_errno;
+    char last_error[256];
     ar_log_ringbuf_t ringbuf;
     ar_watchdog_state_t watchdog;
 } loader_app_t;

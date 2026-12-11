@@ -44,6 +44,10 @@ void loader_stop_all(void);
 int  loader_restart_app(const char *name);
 int  loader_list_apps(char *out, int size);
 int  loader_status_app(const char *name, char *out, int size);
+int  loader_status_detail_app(const char *name, char *out, int size);
+int  loader_get_app_failure(const char *name, char *stage, size_t stage_size,
+                            int *error_code, char *detail, size_t detail_size);
+int  loader_doctor_app(const char *name, char *out, int size);
 int  loader_power_reload(void);
 int  loader_refresh(void);
 void loader_reap_apps(void);

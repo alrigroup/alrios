@@ -110,6 +110,21 @@ target_include_directories(test_issue16_compat PRIVATE
 )
 target_link_libraries(test_issue16_compat PRIVATE arpolicy armanifest)
 add_test(NAME issue16_compat COMMAND test_issue16_compat)
+add_executable(test_node_runtime test_node_runtime.c)
+target_include_directories(test_node_runtime PRIVATE
+    "${CMAKE_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/src/libraries/archive"
+    "${CMAKE_SOURCE_DIR}/src/libraries/manifest"
+)
+target_link_libraries(test_node_runtime PRIVATE arsupervisor arhal ararchive OpenSSL::Crypto)
+add_test(NAME node_runtime_spawn COMMAND test_node_runtime)
+add_executable(test_runtime_resolve test_runtime_resolve.c)
+target_include_directories(test_runtime_resolve PRIVATE
+    "${CMAKE_SOURCE_DIR}/include"
+    "${CMAKE_SOURCE_DIR}/src/platform/core"
+)
+target_link_libraries(test_runtime_resolve PRIVATE arsupervisor arhal)
+add_test(NAME runtime_resolve COMMAND test_runtime_resolve)
 add_executable(test_issue17_pqc test_issue17_pqc.c)
 target_include_directories(test_issue17_pqc PRIVATE "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(test_issue17_pqc PRIVATE arpolicy arcrypto OpenSSL::Crypto)
