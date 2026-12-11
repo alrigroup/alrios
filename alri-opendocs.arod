@@ -8,7 +8,7 @@
     "version": "1.0.0",
     "license": "ARGLP",
     "status": "stable",
-    "updated_at": "2026-12-10T22:44:54.000Z",
+    "updated_at": "2026-12-11T01:42:12.000Z",
     "tags": [],
     "lead": "alexsanderalri"
   },
@@ -26,7 +26,7 @@
           "blocks": [
             {
               "type": "paragraph",
-              "text": "Documento Canônico: DOCS.md Entidade: ALRI Development (departamento de desenvolvimento da holding alrigroup.com) Classificação: Livro Técnico de Engenharia (Padrão Corporativo) Versão Alvo: v0.2.04-security-hardened Norma de Conformidade: C11 (-std=c11 -Wall -Wextra -Wpedantic -Werror -Wstrict-prototypes -D_POSIX_C_SOURCE=200809L)"
+              "text": "Canonical Document: DOCS.md Entity: ALRI Development (development department of the holding alrigroup.com) Classification: Engineering Technical Book (Corporate Standard) Target Version: v0.2.04-security-hardened Compliance Standard: C11 (-std=c11 -Wall -Wextra -Wpedantic -Werror -Wstrict-prototypes -D_POSIX_C_SOURCE=200809L)"
             },
             {
               "type": "divider"
@@ -34,13 +34,13 @@
           ]
         },
         {
-          "id": "1-visao-geral-da-arquitetura",
+          "id": "1-architecture-overview",
           "order": 2,
-          "title": "1. Visão Geral da Arquitetura",
+          "title": "1. Architecture Overview",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "O ALRIOS é uma plataforma operacional nativa em espaço de usuário (user-space sovereign kernel), Hardware Abstraction Layer (HAL) e orquestrador de microsserviços escrito em padrão estrito ISO C11. Ele provê isolamento, ciclo de vida e supervisão resiliente para a infraestrutura soberana da holding ALRI (arws, ardb, arcdn, arwe, arauth)."
+              "text": "ALRIOS is a native user-space operational platform (user-space sovereign kernel), Hardware Abstraction Layer (HAL) and microservices orchestrator written to the strict ISO C11 standard. It provides isolation, lifecycle and resilient supervision for the sovereign infrastructure of the ALRI holding (arws, ardb, arcdn, arwe, arauth)."
             },
             {
               "type": "code",
@@ -50,17 +50,17 @@
             {
               "type": "heading",
               "level": 3,
-              "text": "Princípios Arquiteturais Invioláveis:"
+              "text": "Inviolable Architectural Principles:"
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Zero Runtime Disk Lookups: Desacoplamento entre empacotamento (.arapp) e execução via staging isolado e cache em memória RAM.",
-                "Hardware Abstraction Layer (HAL): Nenhuma chamada direta ao sistema operacional (fork, execvp, CreateProcessW, pthread_create, socket) fora do escopo de src/platform/hal/. Toda invocação transita por aros_hal.h.",
-                "Comunicação Segura Zero-Trust: Todos os descritores de sockets IPC e de controle impõem timeouts simétricos mandatórios (SO_RCVTIMEO e SO_SNDTIMEO), fechamento atômico FD_CLOEXEC e validação estrita de frames binários.",
-                "Alocação de Memória Segura (Zero-Leak Discipline): Proibição estrita de realocação direta (ptr = realloc(ptr, ...)). Toda alocação dinâmica exige ponteiro intermediário temporário e liberação em profundidade em caso de falha de memória do kernel.",
-                "Eliminação de Primitivas Inseguras: Proibição terminante de sprintf, strcpy, strcat, gets ou scanf. Apenas primitivas delimitadas (snprintf) ou chamadas diretas com vetor de argumentos (execvp) são aceitas."
+                "Zero Runtime Disk Lookups: Decoupling between packaging (.arapp) and execution through isolated staging and in-RAM cache.",
+                "Hardware Abstraction Layer (HAL): No direct operating system call (fork, execvp, CreateProcessW, pthread_create, socket) outside the scope of src/platform/hal/. Every invocation passes through aros_hal.h.",
+                "Zero-Trust Secure Communication: All IPC and control socket descriptors enforce mandatory symmetric timeouts (SO_RCVTIMEO and SO_SNDTIMEO), atomic FD_CLOEXEC closure and strict validation of binary frames.",
+                "Safe Memory Allocation (Zero-Leak Discipline): Strict prohibition of direct reallocation (ptr = realloc(ptr, ...)). Every dynamic allocation requires a temporary intermediate pointer and deep release in the event of kernel memory failure.",
+                "Elimination of Unsafe Primitives: Absolute prohibition of sprintf, strcpy, strcat, gets or scanf. Only bounded primitives (snprintf) or direct calls with an argument vector (execvp) are accepted."
               ]
             },
             {
@@ -75,113 +75,113 @@
           "blocks": [
             {
               "type": "paragraph",
-              "text": "O ARKernel abstrai integralmente as diferenças de ABI e chamadas de sistema entre plataformas POSIX (Linux) e Windows NT (Win32), expondo uma API C11 consistente."
+              "text": "ARKernel fully abstracts the ABI and system call differences between POSIX (Linux) and Windows NT (Win32) platforms, exposing a consistent C11 API."
             },
             {
               "type": "code",
               "language": "",
-              "code": "src/platform/kernel/\n├── include/\n│   ├── ar_ipc.h              # Protocolo de quadros e transporte IPC\n│   ├── ar_kernel.h           # Estruturas de controle de processos e subsistemas\n│   └── ar_svc.h              # Definições de supervisor de serviços e daemons\n├── os/\n│   ├── include/\n│   │   └── aros_hal.h        # Declarações públicas unificadas da HAL\n│   ├── linux/                # Implementação nativa Linux (POSIX, epoll/poll, pthreads)\n│   │   ├── file.c, fs.c, memory.c, module.c, poll.c, process.c, socket.c, ssl.c, thread.c, time.c\n│   └── windows/              # Implementação nativa Windows (Win32, IOCP/select, Threads Win32)\n│       ├── file.c, fs.c, memory.c, module.c, poll.c, process.c, socket.c, ssl.c, thread.c, time.c\n└── svc/\n    ├── svc_manager.c         # Gerenciamento de tabela de serviços\n    ├── svc_supervisor.c      # Loop de supervisão com reinicialização exponencial\n    ├── svc_health.c          # Verificação de liveness/healthcheck de processos\n    └── arkernel_main.c       # Ponto de entrada do kernel embarcado"
+              "code": "src/platform/kernel/\n├── include/\n│   ├── ar_ipc.h              # Protocolo de quadros e transporte IPC\n│   ├── ar_kernel.h           # Estruturas de controle de processos e subsistemas\n│   └── ar_svc.h              # Service and daemon supervisor definitions\n├── os/\n│   ├── include/\n│   │   └── aros_hal.h        # Unified public HAL declarations\n│   ├── linux/                # Native Linux implementation (POSIX, epoll/poll, pthreads)\n│   │   ├── file.c, fs.c, memory.c, module.c, poll.c, process.c, socket.c, ssl.c, thread.c, time.c\n│   └── windows/              # Native Windows implementation (Win32, IOCP/select, Win32 threads)\n│       ├── file.c, fs.c, memory.c, module.c, poll.c, process.c, socket.c, ssl.c, thread.c, time.c\n└── svc/\n    ├── svc_manager.c         # Service table management\n    ├── svc_supervisor.c      # Supervision loop with exponential restart\n    ├── svc_health.c          # Process liveness/healthcheck\n    └── arkernel_main.c       # Ponto de entrada do kernel embarcado"
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "2.1 Subsistemas da HAL"
+              "text": "2.1 HAL Subsystems"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Processos (ar_process_*): Inicialização em processo isolado, monitoramento sem bloqueio (waitpid com WNOHANG), encerramento gracioso via sinais (SIGTERM -> SIGKILL) e controle de grupos de processos (Job Objects no Windows e Process Groups no Linux).",
-                "Sockets & Rede (ar_socket_*): Sockets não-bloqueantes (O_NONBLOCK), desativação de buffer de Nagle (TCP_NODELAY), reutilização imediata de portas (SO_REUSEADDR) e imunidade contra DoS/Deadlock via configuração estrita de SO_RCVTIMEO e SO_SNDTIMEO.",
-                "Sincronização & Threads (ar_thread_*, ar_mutex_*, ar_cond_*): Primitivas de exclusão mútua e variáveis de condição multiplataforma substituindo espera ativa (busy-wait).",
-                "Módulos Dinâmicos & SSL (ar_module_*, ar_ssl_*): Abstração para carga de bibliotecas dinâmicas (dlopen/LoadLibraryA) e canal TLS via OpenSSL."
+                "Processes (ar_process_*): Startup in an isolated process, non-blocking monitoring (waitpid with WNOHANG), graceful termination via signals (SIGTERM -> SIGKILL) and process group control (Job Objects on Windows and Process Groups on Linux).",
+                "Sockets & Networking (ar_socket_*): Non-blocking sockets (O_NONBLOCK), disabling of the Nagle buffer (TCP_NODELAY), immediate port reuse (SO_REUSEADDR) and immunity against DoS/Deadlock via strict configuration of SO_RCVTIMEO and SO_SNDTIMEO.",
+                "Synchronization & Threads (ar_thread_*, ar_mutex_*, ar_cond_*): Cross-platform mutual exclusion primitives and condition variables replacing busy-wait.",
+                "Dynamic Modules & SSL (ar_module_*, ar_ssl_*): Abstraction for loading dynamic libraries (dlopen/LoadLibraryA) and TLS channel via OpenSSL."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "2.2 Extensões SPEC-01 — Zero-Copy, Concorrência, EventFD, MemFD e kTLS/ALPN"
+              "text": "2.2 SPEC-01 Extensions — Zero-Copy, Concurrency, EventFD, MemFD and kTLS/ALPN"
             },
             {
               "type": "paragraph",
-              "text": "A ABI AROS_HAL_IO_ABI_VERSION (1) estende a HAL unificada com primitivas de I/O de alto desempenho, mantendo o isolamento: nenhum consumidor chama socket/sendfile/memfd_create/setsockopt diretamente."
+              "text": "The AROS_HAL_IO_ABI_VERSION ABI (1) extends the unified HAL with high-performance I/O primitives, maintaining isolation: no consumer calls socket/sendfile/memfd_create/setsockopt directly."
             },
             {
               "type": "table",
               "headers": [
                 "API",
-                "Descrição"
+                "Description"
               ],
               "rows": [
                 [
                   "int ar_cpu_online_count(void)",
-                  "Número de CPUs online (dimensiona pools shared-nothing)."
+                  "Number of online CPUs (sizes shared-nothing pools)."
                 ],
                 [
                   "int ar_socket_reuseport(int fd, int enable)",
-                  "Habilita SO_REUSEPORT (um listener por worker)."
+                  "Enables SO_REUSEPORT (one listener per worker)."
                 ],
                 [
                   "int ar_socket_set_nodelay(int fd, int enable)",
-                  "Liga/desliga TCP_NODELAY (latência sub-ms)."
+                  "Turns TCP_NODELAY on/off (sub-ms latency)."
                 ],
                 [
                   "int ar_socket_set_cork(int fd, int enable)",
-                  "Coalescência de escrita via TCP_CORK."
+                  "Write coalescing via TCP_CORK."
                 ],
                 [
                   "ssize_t ar_socket_writev(int fd, const ar_iovec_t *iov, int iovcnt)",
-                  "Escrita vetorial (writev) sobre ar_iovec_t."
+                  "Vectorized write (writev) over ar_iovec_t."
                 ],
                 [
                   "ssize_t ar_socket_sendfile(int out_fd, int in_fd, uint64_t *offset, size_t count)",
-                  "Envio zero-copy de arquivo/memfd para socket."
+                  "Zero-copy sending of a file/memfd to a socket."
                 ],
                 [
                   "int ar_eventfd_create(void) / ar_eventfd_notify(int) / ar_eventfd_drain(int)",
-                  "Notificação de workers para acordar o ArPoll sem busy-wait."
+                  "Worker notification to wake ArPoll without busy-wait."
                 ],
                 [
                   "int ar_memfd_create_sealed(const char *name, const void *data, size_t len)",
-                  "Cria memfd selado imutável (F_SEAL_*) já populado com os dados."
+                  "Creates an immutable sealed memfd (F_SEAL_*) already populated with the data."
                 ],
                 [
                   "int ar_memfd_verify_immutable(int fd, uint64_t *out_size)",
-                  "Verifica os selos de imutabilidade e devolve o tamanho."
+                  "Verifies the immutability seals and returns the size."
                 ],
                 [
                   "int ar_ssl_ctx_enable_ktls(void *ctx)",
-                  "Habilita kTLS no SSL_CTX."
+                  "Enables kTLS on the SSL_CTX."
                 ],
                 [
                   "int ar_ssl_ctx_set_alpn_server(void *ctx, const uint8_t *protos, size_t protos_len)",
-                  "Configura a lista ALPN do servidor (ex.: h2, http/1.1)."
+                  "Configures the server ALPN list (e.g.: h2, http/1.1)."
                 ],
                 [
                   "void ar_ssl_get_alpn_selected(void *ssl, const uint8_t **out_proto, size_t *out_len)",
-                  "Recupera o protocolo ALPN negociado."
+                  "Retrieves the negotiated ALPN protocol."
                 ],
                 [
                   "int ar_ssl_ktls_send_active(void *ssl)",
-                  "Indica se o envio kTLS está ativo."
+                  "Indicates whether kTLS sending is active."
                 ],
                 [
                   "ssize_t ar_ssl_sendfile(void *ssl, int in_fd, uint64_t offset, size_t count)",
-                  "SSL_sendfile zero-copy (com fallback seguro)."
+                  "Zero-copy SSL_sendfile (with safe fallback)."
                 ],
                 [
                   "int ar_socket_get_peer_ip(int fd, char *out_ip, size_t cap)",
-                  "Resolve o IP do par (IPv4/IPv6) sem getpeername cru."
+                  "Resolves the peer IP (IPv4/IPv6) without raw getpeername."
                 ],
                 [
                   "ssize_t ar_fd_pread(int fd, void *buf, size_t count, uint64_t offset)",
-                  "Leitura posicionada (pread) sem mover o offset do fd."
+                  "Positioned read (pread) without moving the fd offset."
                 ]
               ]
             },
             {
               "type": "paragraph",
-              "text": "O tipo ar_iovec_t { const void *iov_base; size_t iov_len; } é a representação canônica de vetores de I/O na HAL."
+              "text": "The type ar_iovec_t { const void *iov_base; size_t iov_len; } is the canonical representation of I/O vectors in the HAL."
             },
             {
               "type": "divider"
@@ -189,22 +189,22 @@
           ]
         },
         {
-          "id": "3-barramento-de-comunicacao-inter-processos-ipc",
+          "id": "3-inter-process-communication-bus-ipc",
           "order": 4,
-          "title": "3. Barramento de Comunicação Inter-Processos (IPC)",
+          "title": "3. Inter-Process Communication Bus (IPC)",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "O barramento IPC do ALRIOS orquestra toda a comunicação entre o daemon supervisor (arcore), as ferramentas de linha de comando (alrios, arpm) e os serviços nativos."
+              "text": "The ALRIOS IPC bus orchestrates all communication between the supervisor daemon (arcore), the command-line tools (alrios, arpm) and the native services."
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "3.1 Protocolo de Enquadramento Binário (5-Byte Framing)"
+              "text": "3.1 Binary Framing Protocol (5-Byte Framing)"
             },
             {
               "type": "paragraph",
-              "text": "Cada quadro IPC transmitido pelo barramento obedece estritamente ao cabeçalho canônico binário:"
+              "text": "Every IPC frame transmitted by the bus strictly obeys the canonical binary header:"
             },
             {
               "type": "code",
@@ -215,67 +215,67 @@
               "type": "list",
               "ordered": false,
               "items": [
-                "Bytes 0–3: Tamanho total do payload em Big-Endian (uint32_t).",
-                "Byte 4: Tipo de comando / Opcode (uint8_t):",
-                "– 0x01 (IPC_PING / IPC_CTL_PING): Verificação de pulso de vida.",
-                "– 0x02 (IPC_PONG): Resposta de pulso de vida.",
-                "– 0x03 (IPC_RESPONSE): Resposta operacional de comando.",
-                "– 0x04 (IPC_ERROR): Resposta de erro estruturado.",
-                "– 0x10 (IPC_CTL_START): Solicitação de boot de serviço.",
-                "– 0x11 (IPC_CTL_STOP): Solicitação de parada de serviço.",
-                "– 0x12 (IPC_CTL_RELOAD): Recarga a quente sem perda de estado.",
-                "– 0x13 (IPC_CTL_STATUS): Telemetria e tabela de processos.",
-                "– 0x14 (IPC_CTL_LIST): Inventário de pacotes instalados.",
-                "– 0x15 (IPC_CTL_POWER_OFF): Desligamento gracioso do supervisor.",
-                "Bytes 5 em diante: Carga útil estruturada (dados seriais C ou JSON seguro)."
+                "Bytes 0–3: Total payload size in Big-Endian (uint32_t).",
+                "Byte 4: Command type / Opcode (uint8_t):",
+                "– 0x01 (IPC_PING / IPC_CTL_PING): Liveness pulse check.",
+                "– 0x02 (IPC_PONG): Liveness pulse response.",
+                "– 0x03 (IPC_RESPONSE): Operational command response.",
+                "– 0x04 (IPC_ERROR): Structured error response.",
+                "– 0x10 (IPC_CTL_START): Service boot request.",
+                "– 0x11 (IPC_CTL_STOP): Service stop request.",
+                "– 0x12 (IPC_CTL_RELOAD): Hot reload without state loss.",
+                "– 0x13 (IPC_CTL_STATUS): Telemetry and process table.",
+                "– 0x14 (IPC_CTL_LIST): Inventory of installed packages.",
+                "– 0x15 (IPC_CTL_POWER_OFF): Graceful shutdown of the supervisor.",
+                "Bytes 5 onward: Structured payload (C serial data or safe JSON)."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "3.2 SPEC-02 — IPC Zero-Copy (memfd) e Upstreams AF_UNIX"
+              "text": "3.2 SPEC-02 — Zero-Copy IPC (memfd) and AF_UNIX Upstreams"
             },
             {
               "type": "paragraph",
-              "text": "A SPEC-02 adiciona dois opcodes de registro ao barramento, permitindo que um serviço entregue conteúdo estático já selado no kernel (memfd) ou registre um upstream AF_UNIX, sem copiar o corpo pela via tradicional."
+              "text": "SPEC-02 adds two registration opcodes to the bus, allowing a service to deliver static content already sealed in the kernel (memfd) or to register an AF_UNIX upstream, without copying the body through the traditional path."
             },
             {
               "type": "table",
               "headers": [
-                "Constante / API",
-                "Valor",
-                "Descrição"
+                "Constant / API",
+                "Value",
+                "Description"
               ],
               "rows": [
                 [
                   "IPC_REGISTER_MEMFD",
                   "0x28",
-                  "Registra um app cujo corpo é um memfd selado (descritor passado por SCM_RIGHTS)."
+                  "Registers an app whose body is a sealed memfd (descriptor passed via SCM_RIGHTS)."
                 ],
                 [
                   "IPC_REGISTER_UNIX",
                   "0x29",
-                  "Registra um upstream AF_UNIX para proxy de streaming."
+                  "Registers an AF_UNIX upstream for streaming proxy."
                 ],
                 [
                   "AR_IPC_MEMFD_ABI_VERSION",
                   "1",
-                  "Versão da ABI das estruturas memfd."
+                  "ABI version of the memfd structures."
                 ],
                 [
                   "AR_IPC_MEMFD_MAX_SLICES",
                   "128",
-                  "Número máximo de fatias por manifesto."
+                  "Maximum number of slices per manifest."
                 ],
                 [
                   "AR_MEMFD_CACHE_NO_STORE",
                   "0",
-                  "Não armazena em cache."
+                  "Does not cache."
                 ],
                 [
                   "AR_MEMFD_CACHE_NO_CACHE",
                   "1",
-                  "Envia ETag pré-computado e responde 304 Not Modified."
+                  "Sends a precomputed ETag and responds 304 Not Modified."
                 ],
                 [
                   "AR_MEMFD_CACHE_IMMUTABLE",
@@ -286,14 +286,14 @@
             },
             {
               "type": "paragraph",
-              "text": "Estruturas empacotadas (#pragma pack(1), com _Static_assert de ABI):"
+              "text": "Packed structures (#pragma pack(1), with an ABI _Static_assert):"
             },
             {
               "type": "table",
               "headers": [
-                "Estrutura",
-                "Tamanho",
-                "Campos principais"
+                "Structure",
+                "Size",
+                "Main fields"
               ],
               "rows": [
                 [
@@ -315,7 +315,7 @@
             },
             {
               "type": "paragraph",
-              "text": "int ar_ipc_unix_accept_authenticated(int listen_fd, int *out_fd, uint32_t *out_peer_pid) aceita conexões AF_UNIX autenticadas (SO_PEERCRED), devolvendo o descritor e o PID do par."
+              "text": "int ar_ipc_unix_accept_authenticated(int listen_fd, int *out_fd, uint32_t *out_peer_pid) accepts authenticated AF_UNIX connections (SO_PEERCRED), returning the descriptor and the peer PID."
             },
             {
               "type": "divider"
@@ -323,43 +323,43 @@
           ]
         },
         {
-          "id": "4-supervisor-de-servicos-tolerancia-a-falhas",
+          "id": "4-service-supervisor-fault-tolerance",
           "order": 5,
-          "title": "4. Supervisor de Serviços & Tolerância a Falhas",
+          "title": "4. Service Supervisor & Fault Tolerance",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "O daemon supervisor (arcore) monitora a integridade de todos os daemons em execução."
+              "text": "The supervisor daemon (arcore) monitors the integrity of all running daemons."
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "4.1 Máquina de Estados Finitos (FSM)"
+              "text": "4.1 Finite State Machine (FSM)"
             },
             {
               "type": "paragraph",
-              "text": "Cada serviço supervisionado transita através dos seguintes estados determinísticos:"
+              "text": "Each supervised service transitions through the following deterministic states:"
             },
             {
               "type": "code",
               "language": "",
-              "code": "  [ UNREGISTERED ] ──── Carregar Manifesto ────▶ [ STOPPED ]\n                                                    │\n                                             power on / start\n                                                    │\n                                                    ▼\n  [ RECOVERING ] ◀──── Falha do Processo ──── [ RUNNING ]\n        │\n   Backoff Exponencial\n        │\n        ▼\n   (Reinicialização Automática)"
+              "code": "  [ UNREGISTERED ] ──── Carregar Manifesto ────▶ [ STOPPED ]\n                                                    │\n                                             power on / start\n                                                    │\n                                                    ▼\n  [ RECOVERING ] ◀──── Falha do Processo ──── [ RUNNING ]\n        │\n   Backoff Exponencial\n        │\n        ▼\n   (Automatic Restart)"
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "4.2 Verificação de Saúde e Política de Descarte"
+              "text": "4.2 Health Checking and Discard Policy"
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Ciclo de Sondagem: A cada 500ms, o subsistema svc_health verifica a vivacidade dos processos ativos via waitpid(WNOHANG).",
-                "Backoff de Recuperação: Daemons que sofrem falha abrupta são reinicializados de forma automática com escalonamento de atraso (500ms, 1000ms, 2000ms, até o limite de tolerância).",
-                "Prevenção de Deadlocks de Mutex: Todo acesso concorrente segue estritamente a hierarquia global de travamento:",
-                "– Nível 1: g_supervisor_lock (Escopo global do ciclo de vida)",
-                "– Nível 2: g_service_table_lock (Tabela de estado de serviços)",
-                "– Nível 3: g_ipc_client_lock (Transmissão sobre sockets IPC)"
+                "Polling Cycle: Every 500ms, the svc_health subsystem verifies the liveness of active processes via waitpid(WNOHANG).",
+                "Recovery Backoff: Daemons that suffer an abrupt failure are automatically restarted with escalating delay (500ms, 1000ms, 2000ms, up to the tolerance limit).",
+                "Mutex Deadlock Prevention: All concurrent access strictly follows the global locking hierarchy:",
+                "– Level 1: g_supervisor_lock (Global lifecycle scope)",
+                "– Level 2: g_service_table_lock (Service state table)",
+                "– Level 3: g_ipc_client_lock (Transmission over IPC sockets)"
               ]
             },
             {
@@ -368,40 +368,40 @@
           ]
         },
         {
-          "id": "5-subsistema-de-empacotamento-arapp-ferramentas",
+          "id": "5-arapp-packaging-subsystem-tools",
           "order": 6,
-          "title": "5. Subsistema de Empacotamento .arapp & Ferramentas",
+          "title": "5. .arapp Packaging Subsystem & Tools",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "O ecossistema ALRIOS utiliza pacotes selados .arapp gerados pela ferramenta armake."
+              "text": "The ALRIOS ecosystem uses sealed .arapp packages generated by the armake tool."
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "5.1 Especificação de Formato .arapp"
+              "text": "5.1 .arapp Format Specification"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Magic Header: Os primeiros 16 bytes do arquivo contêm a assinatura ALRIGROUP@APP seguida da versão binária 0x0001 (little-endian).",
-                "Corpo do Arquivo: Arquivo estruturado compatível com ZIP (armazenamento puro STORED ou deflated) contendo o manifesto de aplicação e todos os binários e recursos estáticos.",
-                "Manifesto (*.arappmake): Deve conter o cabeçalho de magic bytes ALRIGROUP@APPMAKE seguido da declaração JSON:"
+                "Magic Header: The first 16 bytes of the file contain the signature ALRIGROUP@APP followed by the binary version 0x0001 (little-endian).",
+                "File Body: ZIP-compatible structured archive (pure STORED storage or deflated) containing the application manifest and all binaries and static resources.",
+                "Manifest (*.arappmake): Must contain the magic bytes header ALRIGROUP@APPMAKE followed by the JSON declaration:"
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "5.2 Ferramentas Oficiais"
+              "text": "5.2 Official Tools"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "alrios: Interface de comando unificada para governança do kernel (power on, power off, status, start, stop, list).",
-                "arpm: Gerenciador de pacotes soberano para download, validação de hash SHA-256 e extração segura em staging sem invocação de shell.",
-                "armake: Utilitário de empacotamento, extração de contêineres e geração de snapshots diferenciais de arquivos."
+                "alrios: Unified command interface for kernel governance (power on, power off, status, start, stop, list).",
+                "arpm: Sovereign package manager for download, SHA-256 hash validation and secure extraction into staging without shell invocation.",
+                "armake: Packaging utility, container extraction and generation of differential file snapshots."
               ]
             },
             {
@@ -410,21 +410,21 @@
           ]
         },
         {
-          "id": "6-portoes-de-qualidade-e-governanca-de-codigo",
+          "id": "6-quality-gates-and-code-governance",
           "order": 7,
-          "title": "6. Portões de Qualidade e Governança de Código",
+          "title": "6. Quality Gates and Code Governance",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "Todas as compilações e contribuições para o ALRIOS devem ser auditadas sob critérios corporativos de tolerância zero:"
+              "text": "All builds and contributions to ALRIOS must be audited under corporate zero-tolerance criteria:"
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Compilação Estrita C11: Zero warnings sob as flags -std=c11 -Wall -Wextra -Wpedantic -Werror -Wstrict-prototypes -D_POSIX_C_SOURCE=200809L.",
-                "Propriedade Intelectual Regulamentar: Cabeçalho mandatório de copyright em todos os arquivos:",
-                "Memory Safety Absoluto: Validação rigorosa sob Valgrind Memcheck / ASan com zero bytes vazados."
+                "Strict C11 Compilation: Zero warnings under the flags -std=c11 -Wall -Wextra -Wpedantic -Werror -Wstrict-prototypes -D_POSIX_C_SOURCE=200809L.",
+                "Regulatory Intellectual Property: Mandatory copyright header in all files:",
+                "Absolute Memory Safety: Rigorous validation under Valgrind Memcheck / ASan with zero leaked bytes."
               ]
             }
           ]
@@ -2442,9 +2442,9 @@
       ]
     },
     {
-      "id": "alrios-ecosystem-evolucao-arquitetural-e-roadmap-oficial-v1-1",
+      "id": "alrios-ecosystem-architectural-evolution-and-official-roadmap-v1-1",
       "order": 12,
-      "title": "ALRIOS Ecosystem — Evolução Arquitetural e Roadmap Oficial (v1.1+)",
+      "title": "ALRIOS Ecosystem — Architectural Evolution and Official Roadmap (v1.1+)",
       "sections": [
         {
           "id": "overview-12",
@@ -2453,7 +2453,7 @@
           "blocks": [
             {
               "type": "paragraph",
-              "text": "Documento Estratégico de Engenharia e Especificações Futuras ALRIGROUP & ALRI Development"
+              "text": "Strategic Engineering Document and Future Specifications ALRIGROUP & ALRI Development"
             },
             {
               "type": "divider"
@@ -2461,63 +2461,63 @@
           ]
         },
         {
-          "id": "1-arauth-v2-matriz-de-perfis-de-seguranca-modelos-de-execucao",
+          "id": "1-arauth-v2-security-profile-matrix-execution-models",
           "order": 2,
-          "title": "1. ARAUTH v2 — Matriz de Perfis de Segurança & Modelos de Execução",
+          "title": "1. ARAUTH v2 — Security Profile Matrix & Execution Models",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "(Do Login Básico ao Nível Governamental / Militar com Criptografia Pós-Quântica)"
+              "text": "(From Basic Login to Governmental / Military Grade with Post-Quantum Cryptography)"
             },
             {
               "type": "paragraph",
-              "text": "O arauth não impõe um modelo único rígido. Ele implementa 4 Tiers de Execução de Segurança, permitindo desde logins ultra-leves e sem atrito até o modo de paranoia máxima:"
+              "text": "arauth does not impose a single rigid model. It implements 4 Security Execution Tiers, allowing anything from ultra-light, frictionless logins to maximum paranoia mode:"
             },
             {
               "type": "code",
               "language": "",
-              "code": "┌─────────────────────────────────────────────────────────────────────────────┐\n│                       ARAUTH SECURITY PROFILES MATRIX                       │\n├───────────────────┬───────────────────┬───────────────────┬─────────────────┤\n│    TIER 0: LITE   │ TIER 1: STANDARD  │ TIER 2: ENTERPRISE│ TIER 3: PARANOID│\n│   (Dev / Local)   │  (SaaS / Web App) │(Bancos / Fintechs)│(Gov / Defesa)   │\n├───────────────────┼───────────────────┼───────────────────┼─────────────────┤\n│ • User + Senha    │ • Senha + TOTP    │ • 2FA/3FA Obrigat.│ • 3FA + PQC     │\n│ • SFA Simples     │ • Magic Links     │ • WebAuthn/Passkey│ • FIPS 204      │\n│ • PBKDF2 / SHA-2  │ • Argon2id        │ • Device Binding  │   (ML-DSA-65)   │\n│ • JWT Clássico    │ • Ed25519 Token   │ • RTR + mTLS      │ • FIPS 203      │\n│ • Sessão longa    │ • 15 min TTL + RTR│ • Análise de Risco│   (ML-KEM-768)  │\n│                   │                   │   (Adaptive Auth) │ • Hardware Key  │\n│                   │                   │                   │ • Zero Trust IPC│\n└───────────────────┴───────────────────┴───────────────────┴─────────────────┘"
+              "code": "┌─────────────────────────────────────────────────────────────────────────────┐\n│                       ARAUTH SECURITY PROFILES MATRIX                       │\n├───────────────────┬───────────────────┬───────────────────┬─────────────────┤\n│    TIER 0: LITE   │ TIER 1: STANDARD  │ TIER 2: ENTERPRISE│ TIER 3: PARANOID│\n│   (Dev / Local)   │  (SaaS / Web App) │(Bancos / Fintechs)│(Gov / Defesa)   │\n├───────────────────┼───────────────────┼───────────────────┼─────────────────┤\n│ • User + Senha    │ • Senha + TOTP    │ • 2FA/3FA Obrigat.│ • 3FA + PQC     │\n│ • SFA Simples     │ • Magic Links     │ • WebAuthn/Passkey│ • FIPS 204      │\n│ • PBKDF2 / SHA-2  │ • Argon2id        │ • Device Binding  │   (ML-DSA-65)   │\n│ • Classic JWT     │ • Ed25519 Token   │ • RTR + mTLS      │ • FIPS 203      │\n│ • Long session    │ • 15 min TTL + RTR│ • Risk Analysis   │   (ML-KEM-768)  │\n│                   │                   │   (Adaptive Auth) │ • Hardware Key  │\n│                   │                   │                   │ • Zero Trust IPC│\n└───────────────────┴───────────────────┴───────────────────┴─────────────────┘"
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "1.1 Fatores de Autenticação Suportados:"
+              "text": "1.1 Supported Authentication Factors:"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Algo que você sabe (Knowledge): Senhas de alta entropia, PIN, Passphrases.",
-                "Algo que você tem (Possession): Hardware Keys (YubiKey / FIDO2), TOTP (Aegis/Google Auth), Smartcard PIV, SMS/Email descartável.",
-                "Algo que você é (Inherence): Biometria nativa WebAuthn (TouchID, FaceID, leitor biométrico Windows Hello).",
-                "Fatores Contextuais (Adaptive/Risk-Based): Validação contínua de IP, ASN, geolocalização e impressão digital de dispositivo."
+                "Something you know (Knowledge): High-entropy passwords, PIN, Passphrases.",
+                "Something you have (Possession): Hardware Keys (YubiKey / FIDO2), TOTP (Aegis/Google Auth), PIV Smartcard, disposable SMS/Email.",
+                "Something you are (Inherence): Native WebAuthn biometrics (TouchID, FaceID, Windows Hello biometric reader).",
+                "Contextual Factors (Adaptive/Risk-Based): Continuous validation of IP, ASN, geolocation and device fingerprint."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "1.2 Os 4 Tiers Detalhados:"
+              "text": "1.2 The 4 Tiers in Detail:"
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
                 "TIER 0: LITE (Single-Factor - SFA):",
-                "– Uso: Apps internos locais, ferramentas de dev, protótipos e softwares sem dados sensíveis.",
-                "– Mecânica: E-mail/User + Senha com PBKDF2/SHA-512 rápido. Sem 2FA obrigatório.",
-                "TIER 1: STANDARD (2FA Opcional / SaaS — Ex: ArgonGE):",
-                "– Uso: Escolas, plataformas web comerciais, dashboards de gestão.",
-                "– Mecânica: Argon2id para senhas + suporte a TOTP e Magic Links. Tokens assinados com Ed25519. Access Token curto (15m) + Refresh Token Rotation (RTR) em cookie HttpOnly.",
-                "TIER 2: ENTERPRISE (Fintech / Bancário / Compliance):",
-                "– Uso: Bancos, gateways de pagamento, prontuários médicos (LGPD/HIPAA).",
-                "– Mecânica: Passkeys / WebAuthn obrigatório (imune a phishing). Comunicação mTLS entre microsserviços. Autenticação Adaptativa baseada em risco com Step-Up Authentication (exige biometria/chave física em rotas de alto valor, como transferências ou exclusões em lote).",
-                "TIER 3: PARANOID / SOVEREIGN (Governo, Defesa e Infraestrutura Crítica):",
-                "– Uso: Sistemas militares, bancos centrais, governamentais ou no perfil SOVEREIGN-MAX do kernel.",
-                "– Mecânica: 3FA Obrigatório (Senha + Hardware Token + Biometria).",
-                "– Criptografia Pós-Quântica Nativa (PQC):",
-                "– Assinaturas de tokens e sessões com FIPS 204 ML-DSA-65.",
-                "– Enkapsulamento de chaves e trânsito com FIPS 203 ML-KEM-768.",
-                "– Trilha imutável em hash-chain no daemon ar_auditd."
+                "– Use: Local internal apps, dev tools, prototypes and software without sensitive data.",
+                "– Mechanics: Email/User + Password with fast PBKDF2/SHA-512. No mandatory 2FA.",
+                "TIER 1: STANDARD (Optional 2FA / SaaS — e.g.: ArgonGE):",
+                "– Use: Schools, commercial web platforms, management dashboards.",
+                "– Mechanics: Argon2id for passwords + support for TOTP and Magic Links. Tokens signed with Ed25519. Short Access Token (15m) + Refresh Token Rotation (RTR) in an HttpOnly cookie.",
+                "TIER 2: ENTERPRISE (Fintech / Banking / Compliance):",
+                "– Use: Banks, payment gateways, medical records (LGPD/HIPAA).",
+                "– Mechanics: Mandatory Passkeys / WebAuthn (phishing-immune). mTLS communication between microservices. Risk-based Adaptive Authentication with Step-Up Authentication (requires biometrics/physical key on high-value routes, such as transfers or bulk deletions).",
+                "TIER 3: PARANOID / SOVEREIGN (Government, Defense and Critical Infrastructure):",
+                "– Use: Military, central bank, governmental systems or the kernel's SOVEREIGN-MAX profile.",
+                "– Mechanics: Mandatory 3FA (Password + Hardware Token + Biometrics).",
+                "– Native Post-Quantum Cryptography (PQC):",
+                "– Token and session signatures with FIPS 204 ML-DSA-65.",
+                "– Key encapsulation and transit with FIPS 203 ML-KEM-768.",
+                "– Immutable hash-chain trail in the ar_auditd daemon."
               ]
             },
             {
@@ -2526,39 +2526,39 @@
           ]
         },
         {
-          "id": "2-a-hierarquia-universal-de-permissoes-tenant-group-role-access",
+          "id": "2-the-universal-permission-hierarchy-tenant-group-role-access",
           "order": 3,
-          "title": "2. A Hierarquia Universal de Permissões (Tenant ➔ Group ➔ Role ➔ Access)",
+          "title": "2. The Universal Permission Hierarchy (Tenant ➔ Group ➔ Role ➔ Access)",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "(Inspirado no modelo de Grupos e Permissões do vRP/FiveM e AWS IAM)"
+              "text": "(Inspired by the vRP/FiveM Groups and Permissions model and AWS IAM)"
             },
             {
               "type": "paragraph",
-              "text": "O backend das aplicações não consulta o banco de dados diretamente para checar acessos; ele faz perguntas declarativas para o arauth:"
+              "text": "The backend of the applications does not query the database directly to check access; it asks declarative questions to arauth:"
             },
             {
               "type": "code",
               "language": "",
-              "code": "[ TENANT / EMPRESA ] (ex: \"alrigroup\", \"escola-objetivo\")\n        │\n        ├──▶ [ GRUPOS ] (ex: \"master\", \"staff\", \"professores\", \"financeiro\")\n        │         │\n        │         └── Cargos (Roles): \"ceo\", \"developer\", \"coordenador\"\n        │                   │\n        │                   └── Permissões/Flags: [\"provas.create\", \"provas.read\", \"*\"]\n        │\n        └──▶ [ USUÁRIO INDIVIDUAL ]\n                  ├── Pertence aos Grupos: [\"professores\"]\n                  ├── Herda automaticamente todos os acessos dos grupos\n                  │\n                  └── Exceções Individuais (Overrides):\n                        ├── + Permissão Extra: \"sistema.debug\" (apenas para esse usuário)\n                        └── - Negação Explícita: \"!provas.delete\" (bloqueio cirúrgico)"
+              "code": "[ TENANT / COMPANY ] (ex: \"alrigroup\", \"objective-school\")\n        │\n        ├──▶ [ GROUPS ] (ex: \"master\", \"staff\", \"teachers\", \"finance\")\n        │         │\n        │         └── Roles: \"ceo\", \"developer\", \"coordinator\"\n        │                   │\n        │                   └── Permissions/Flags: [\"exams.create\", \"exams.read\", \"*\"]\n        │\n        └──▶ [ INDIVIDUAL USER ]\n                  ├── Belongs to Groups: [\"teachers\"]\n                  ├── Automatically inherits all group accesses\n                  │\n                  └── Individual Exceptions (Overrides):\n                        ├── + Extra Permission: \"system.debug\" (this user only)\n                        └── - Explicit Denial: \"!exams.delete\" (surgical block)"
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "2.1 API Declarativa do App:"
+              "text": "2.1 App Declarative API:"
             },
             {
               "type": "code",
               "language": "javascript",
-              "code": "// O app não sabe como a permissão foi calculada; ele só pergunta:\nif (!await arauth.hasPermission(userId, \"provas.delete\", { tenant: \"escola-xyz\" })) {\n    return res.status(403).json({ error: \"Acesso negado: requer 'provas.delete'\" });\n}"
+              "code": "// The app does not know how the permission was computed; it only asks:\nif (!await arauth.hasPermission(userId, \"exams.delete\", { tenant: \"escola-xyz\" })) {\n    return res.status(403).json({ error: \"Access denied: 'exams.delete' required\" });\n}"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Checagem Rápida em Memória (O(1)): As permissões são compiladas no login e validadas em microssegundos na RAM.",
-                "Suporte a Wildcard (*): Poder absoluto para grupos master."
+                "Fast In-Memory Check (O(1)): Permissions are compiled at login and validated in microseconds in RAM.",
+                "Wildcard Support (*): Absolute power for master groups."
               ]
             },
             {
@@ -2567,21 +2567,21 @@
           ]
         },
         {
-          "id": "3-os-3-modos-de-operacao-do-arauth",
+          "id": "3-the-3-arauth-operation-modes",
           "order": 4,
-          "title": "3. Os 3 Modos de Operação do ARAUTH",
+          "title": "3. The 3 ARAUTH Operation Modes",
           "blocks": [
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Modo Standalone / Embedded (Offline / Apps de Clientes):",
-                "– Qualquer app construído pela ALRIGROUP para clientes externos importa o arauth como motor próprio.",
-                "– Vínculo com a ALRIGROUP: ZERO. Totalmente offline e on-premises, sem telemetria. Os dados dos usuários e permissões ficam no banco local do cliente (storage/<app>/auth.db).",
-                "Modo Self-Hosted IdP (SSO Corporativo do Cliente):",
-                "– Empresas rodando ALRIOS podem subir seu próprio portal SSO privado (ex: auth.cliente.com).",
-                "Modo Federado Oficial (alriauth.web em auth.alrigroup.com):",
-                "– Serviço oficial de contas da ALRIGROUP para a nuvem."
+                "Standalone / Embedded Mode (Offline / Client Apps):",
+                "– Any app built by ALRIGROUP for external clients imports arauth as its own engine.",
+                "– Link to ALRIGROUP: ZERO. Fully offline and on-premises, with no telemetry. User data and permissions stay in the client's local database (storage/<app>/auth.db).",
+                "Self-Hosted IdP Mode (Client's Corporate SSO):",
+                "– Companies running ALRIOS can host their own private SSO portal (e.g.: auth.cliente.com).",
+                "Official Federated Mode (alriauth.web at auth.alrigroup.com):",
+                "– Official ALRIGROUP accounts service for the cloud."
               ]
             },
             {
@@ -2590,30 +2590,30 @@
           ]
         },
         {
-          "id": "4-alriauth-web-o-portal-oficial-de-identidade-auth-alrigroup-com",
+          "id": "4-alriauth-web-the-official-identity-portal-auth-alrigroup-com",
           "order": 5,
-          "title": "4. ALRIAUTH.WEB — O Portal Oficial de Identidade (auth.alrigroup.com)",
+          "title": "4. ALRIAUTH.WEB — The Official Identity Portal (auth.alrigroup.com)",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "(Evolução do antigo arapiauth remodelado)"
+              "text": "(Evolution of the former remodeled arapiauth)"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Papel: É a casca visual e portal público da ALRIGROUP (equivalente ao account.google.com).",
-                "NÃO POSSUI LÓGICA DE NEGÓCIO PRÓPRIA (Pass-Through / Gateway / BFF):",
-                "– Não faz hashing manual nem inventa regras de banco; apenas recebe requisições HTTP do frontend e invoca o motor arauth.",
-                "Frontend Liquid Glass (ARWE):",
-                "– Telas modernas de login, cadastro rápido, recuperação de senha, MFA/Passkeys e consentimento SSO (\"Entrar com ALRIGROUP\").",
-                "APIs Enxutas (6 rotas fundamentais):",
+                "Role: It is the visual shell and public portal of ALRIGROUP (equivalent to account.google.com).",
+                "IT HAS NO BUSINESS LOGIC OF ITS OWN (Pass-Through / Gateway / BFF):",
+                "– It does not perform manual hashing nor invent database rules; it only receives HTTP requests from the frontend and invokes the arauth engine.",
+                "Liquid Glass Frontend (ARWE):",
+                "– Modern screens for login, quick signup, password recovery, MFA/Passkeys and SSO consent (\"Sign in with ALRIGROUP\").",
+                "Lean APIs (6 fundamental routes):",
                 "– POST /api/v1/auth/login",
                 "– POST /api/v1/auth/register",
                 "– GET /api/v1/auth/me",
                 "– POST /api/v1/auth/logout",
-                "– GET /oauth/authorize & POST /oauth/token (Fluxo SSO)",
-                "– GET /.well-known/jwks.json (Chave pública para validação offline de tokens)"
+                "– GET /oauth/authorize & POST /oauth/token (SSO Flow)",
+                "– GET /.well-known/jwks.json (Public key for offline token validation)"
               ]
             },
             {
@@ -2622,18 +2622,18 @@
           ]
         },
         {
-          "id": "5-arapiauth-v2-middleware-estatico-de-alta-performance",
+          "id": "5-arapiauth-v2-high-performance-static-middleware",
           "order": 6,
-          "title": "5. ARAPIAUTH v2 — Middleware Estático de Alta Performance",
+          "title": "5. ARAPIAUTH v2 — High-Performance Static Middleware",
           "blocks": [
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Interceptador de rotas de API nas aplicações.",
-                "Validação Local na RAM (Zero Chamadas de Rede):",
-                "– Valida a assinatura assimétrica Ed25519 do Bearer Token em < 0.05ms na memória usando a chave pública.",
-                "Suporte Duplo: Tokens de usuários e chaves de microsserviços M2M (alri_live_xxxxxxxx)."
+                "Route interceptor for APIs in the applications.",
+                "Local Validation in RAM (Zero Network Calls):",
+                "– Validates the Ed25519 asymmetric signature of the Bearer Token in < 0.05ms in memory using the public key.",
+                "Dual Support: User tokens and M2M microservice keys (alri_live_xxxxxxxx)."
               ]
             },
             {
@@ -2642,9 +2642,9 @@
           ]
         },
         {
-          "id": "6-ardb-v2-motor-de-armazenamento-universal-multi-modelo",
+          "id": "6-ardb-v2-universal-multi-model-storage-engine",
           "order": 7,
-          "title": "6. ARDB v2 — Motor de Armazenamento Universal Multi-Modelo",
+          "title": "6. ARDB v2 — Universal Multi-Model Storage Engine",
           "blocks": [
             {
               "type": "heading",
@@ -2653,29 +2653,29 @@
             },
             {
               "type": "paragraph",
-              "text": "Um único binário em C compilado no nó, consumindo menos de 30MB de RAM e expondo os protocolos padrão do mercado:"
+              "text": "A single C binary compiled on the node, consuming less than 30MB of RAM and exposing the market's standard protocols:"
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "PostgreSQL Wire Protocol (Porta 5432): Compatível com DBeaver, TypeORM, Prisma, etc.",
-                "MySQL Wire Protocol (Porta 3306): Compatível com drivers e ecossistemas MySQL.",
-                "Redis RESP Protocol (Porta 6379): Cache ultrarrápido sem locks (Lock-free Atomic CAS), TTL, filas e Pub/Sub.",
-                "Motor de Grafos (IPC / GraphQL / Cypher): Vértices e arestas nativos em disco, sem JOINs caros."
+                "PostgreSQL Wire Protocol (Port 5432): Compatible with DBeaver, TypeORM, Prisma, etc.",
+                "MySQL Wire Protocol (Port 3306): Compatible with MySQL drivers and ecosystems.",
+                "Redis RESP Protocol (Port 6379): Ultra-fast lock-free cache (Lock-free Atomic CAS), TTL, queues and Pub/Sub.",
+                "Graph Engine (IPC / GraphQL / Cypher): Native vertices and edges on disk, without expensive JOINs."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "6.2 Multi-Tenancy e Concorrência:"
+              "text": "6.2 Multi-Tenancy and Concurrency:"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Isolamento automático de armazenamento: storage/<app>/data.db.",
-                "Modo WAL2 sem travamentos concorrentes e backups atômicos a quente com AES-256-GCM."
+                "Automatic storage isolation: storage/<app>/data.db.",
+                "WAL2 mode without concurrent stalls and hot atomic backups with AES-256-GCM."
               ]
             },
             {
@@ -2684,62 +2684,62 @@
           ]
         },
         {
-          "id": "8-ar-logd-subsistema-soberano-de-logs-obrigatorios-kernel-supervisor",
+          "id": "8-ar-logd-sovereign-mandatory-logging-subsystem-kernel-supervisor",
           "order": 8,
-          "title": "8. AR_LOGD & Subsistema Soberano de Logs Obrigatórios (Kernel/Supervisor)",
+          "title": "8. AR_LOGD & Sovereign Mandatory Logging Subsystem (Kernel/Supervisor)",
           "blocks": [
             {
               "type": "heading",
               "level": 3,
-              "text": "8.1 Motivação e Desacoplamento do Host"
+              "text": "8.1 Motivation and Host Decoupling"
             },
             {
               "type": "paragraph",
-              "text": "O ALRIOS não deve depender do systemd-journald do Linux ou do Event Viewer do Windows para a observabilidade de seus processos. O supervisor (arcore) deve possuir um subsistema nativo de gerenciamento, rotação e isolamento de logs."
+              "text": "ALRIOS must not depend on Linux's systemd-journald or Windows' Event Viewer for the observability of its processes. The supervisor (arcore) must have a native subsystem for managing, rotating and isolating logs."
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "8.2 Estrutura Padronizada de Diretórios"
+              "text": "8.2 Standardized Directory Structure"
             },
             {
               "type": "paragraph",
-              "text": "Todo aplicativo executado sob o ecossistema ALRIOS terá seus fluxos de saída obrigatoriamente redirecionados para:"
+              "text": "Every application executed under the ALRIOS ecosystem will have its output streams mandatorily redirected to:"
             },
             {
               "type": "code",
               "language": "",
-              "code": "/opt/alrios/arcore/logs/\n├── system/\n│   ├── arcore.log\n│   └── arws_access.log\n└── apps/\n    └── <app_id>/\n        ├── stdout.log         # Saída padrão capturada via pipe não-bloqueante\n        ├── stderr.log         # Erros capturados via pipe\n        ├── lifecycle.log      # Spawn, PID, restarts, OOM e exit codes\n        └── audit.log          # Hash-chain criptográfica SHA-256 (forense)"
+              "code": "/opt/alrios/arcore/logs/\n├── system/\n│   ├── arcore.log\n│   └── arws_access.log\n└── apps/\n    └── <app_id>/\n        ├── stdout.log         # Standard output captured via a non-blocking pipe\n        ├── stderr.log         # Erros capturados via pipe\n        ├── lifecycle.log      # Spawn, PID, restarts, OOM e exit codes\n        └── audit.log          # SHA-256 cryptographic hash chain (forensic)"
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "8.3 Captura Obrigatória e Proteção de I/O"
+              "text": "8.3 Mandatory Capture and I/O Protection"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Redirecionamento no Spawn (ar_process_spawn): Processos filhos não herdam o terminal; descritores 1 (stdout) e 2 (stderr) são ligados a pipes gerenciados pelo supervisor.",
-                "Ring Buffer Assíncrono em RAM: Leitura não-bloqueante via epoll/kqueue em worker dedicado para garantir que um aplicativo imprimindo em alta frequência jamais congele o loop principal do arcore.",
-                "Prevenção de Exaustão de Disco (Disk DoS):",
-                "– Rotação automática ao atingir 10 MB por arquivo (.1.log.gz).",
-                "– Quota máxima padrão de 50 MB por aplicação com rate-limiting defensivo ([LOG_RATE_LIMITED])."
+                "Redirection at Spawn (ar_process_spawn): Child processes do not inherit the terminal; descriptors 1 (stdout) and 2 (stderr) are bound to pipes managed by the supervisor.",
+                "Asynchronous Ring Buffer in RAM: Non-blocking reading via epoll/kqueue in a dedicated worker to guarantee that an application printing at high frequency never freezes the arcore main loop.",
+                "Disk Exhaustion Prevention (Disk DoS):",
+                "– Automatic rotation upon reaching 10 MB per file (.1.log.gz).",
+                "– Default maximum quota of 50 MB per application with defensive rate-limiting ([LOG_RATE_LIMITED])."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "8.4 Interface CLI Unificada"
+              "text": "8.4 Unified CLI Interface"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "alrios logs <app_id> (Últimas linhas)",
-                "alrios logs <app_id> -f (Follow em tempo real)",
-                "alrios logs <app_id> --stderr (Filtro exclusivo de erros)",
-                "alrios logs <app_id> --audit (Verificação de integridade da hash chain)"
+                "alrios logs <app_id> (Last lines)",
+                "alrios logs <app_id> -f (Real-time follow)",
+                "alrios logs <app_id> --stderr (Errors-only filter)",
+                "alrios logs <app_id> --audit (Hash chain integrity verification)"
               ]
             },
             {
@@ -2748,15 +2748,15 @@
           ]
         },
         {
-          "id": "9-backlog-ativo-topicos-em-analise",
+          "id": "9-active-backlog-topics-under-analysis",
           "order": 9,
-          "title": "9. Backlog Ativo & Tópicos em Análise",
+          "title": "9. Active Backlog & Topics Under Analysis",
           "blocks": [
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Criptografia Opcional de Pacotes .arapp: Especificação em andamento sobre proteção de propriedade intelectual, selamento por máquina (TPM/KEM) e carregamento direto em memória volátil (memfd_create lacrado)."
+                "Optional Encryption of .arapp Packages: Specification in progress on intellectual property protection, machine sealing (TPM/KEM) and direct loading into volatile memory (sealed memfd_create)."
               ]
             }
           ]
@@ -2858,9 +2858,9 @@
       ]
     },
     {
-      "id": "mapeamento-completo-de-portabilidade-linux-windows-alrios",
+      "id": "complete-linux-windows-portability-mapping-alrios",
       "order": 14,
-      "title": "Mapeamento Completo de Portabilidade Linux -> Windows (ALRIOS)",
+      "title": "Complete Linux -> Windows Portability Mapping (ALRIOS)",
       "sections": [
         {
           "id": "overview-14",
@@ -2869,7 +2869,7 @@
           "blocks": [
             {
               "type": "paragraph",
-              "text": "Escopo: Auditoria arquitetural e de código-fonte estática em /home/alexsanderalri/Documentos/ALRIGROUP/ALRIOS Ecosystem/alrios. Objetivo: Mapear todos os componentes, chamadas de sistema, pressupostos de compilação, workflows e pipelines que atualmente tornam o ALRIOS restrito a Linux (Linux-only), definindo as adaptações necessárias para execução nativa e segura em Windows."
+              "text": "Scope: Architectural and static source-code audit at /home/alexsanderalri/Documentos/ALRIGROUP/ALRIOS Ecosystem/alrios. Objective: Map all components, system calls, build assumptions, workflows and pipelines that currently make ALRIOS Linux-only (Linux-only), defining the adaptations required for native and secure execution on Windows."
             },
             {
               "type": "divider"
@@ -2877,22 +2877,22 @@
           ]
         },
         {
-          "id": "1-conclusao-executiva",
+          "id": "1-executive-conclusion",
           "order": 2,
-          "title": "1. Conclusão Executiva",
+          "title": "1. Executive Conclusion",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "O ecossistema ALRIOS possui uma fundação parcial para Win32 no HAL (src/platform/hal/windows/), mas não oferece suporte Windows funcional e seguro equivalente ao Linux no momento."
+              "text": "The ALRIOS ecosystem has a partial foundation for Win32 in the HAL (src/platform/hal/windows/), but it does not currently offer functional and secure Windows support equivalent to Linux."
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Substituição por Stubs Nulos: Módulos críticos do sistema (IPC v2, Guest Channel, Sandboxing, Sovereign Loader, Atomic Swap e Socket Handover) são deliberadamente substituídos no Windows por stubs que retornam erro imediato (-1, _UNSUPPORTED ou _PLATFORM).",
-                "Bloqueio de Compilação MSVC: Diversas bibliotecas (arsdk_app, arsensitive_mem, arvault_store, arindex, ardeploy, daemons) incluem e utilizam incondicionalmente headers e chamadas POSIX (unistd.h, fcntl.h, poll.h, pthread.h, madvise, openat, O_NOFOLLOW, O_CLOEXEC, FICLONE).",
-                "Ausência de Equivalentes de Segurança: Isolamento com Seccomp e Landlock, execução de executáveis assinados em memória via memfd_create selado (F_ADD_SEALS) e monitoramento PSI (/proc/pressure/memory) não possuem correspondente implementado no Windows.",
-                "Instalador e Distribuição: O instalador Windows tenta baixar alrios-windows-x64-installer.zip, mas o workflow oficial do GitHub Actions compila e publica estritamente alrios-installer-linux-x64."
+                "Replacement by Null Stubs: Critical system modules (IPC v2, Guest Channel, Sandboxing, Sovereign Loader, Atomic Swap and Socket Handover) are deliberately replaced on Windows by stubs that return an immediate error (-1, _UNSUPPORTED or _PLATFORM).",
+                "MSVC Compilation Blockage: Several libraries (arsdk_app, arsensitive_mem, arvault_store, arindex, ardeploy, daemons) unconditionally include and use POSIX headers and calls (unistd.h, fcntl.h, poll.h, pthread.h, madvise, openat, O_NOFOLLOW, O_CLOEXEC, FICLONE).",
+                "Absence of Security Equivalents: Seccomp and Landlock isolation, in-memory execution of signed executables via sealed memfd_create (F_ADD_SEALS) and PSI monitoring (/proc/pressure/memory) have no counterpart implemented on Windows.",
+                "Installer and Distribution: The Windows installer attempts to download alrios-windows-x64-installer.zip, but the official GitHub Actions workflow strictly builds and publishes alrios-installer-linux-x64."
               ]
             },
             {
@@ -2901,65 +2901,65 @@
           ]
         },
         {
-          "id": "2-matriz-de-bloqueios-e-incompatibilidades-diretas",
+          "id": "2-blocker-matrix-and-direct-incompatibilities",
           "order": 3,
-          "title": "2. Matriz de Bloqueios e Incompatibilidades Diretas",
+          "title": "2. Blocker Matrix and Direct Incompatibilities",
           "blocks": [
             {
               "type": "heading",
               "level": 3,
-              "text": "2.1 Código POSIX em Targets Globais (Bloqueadores de Build MSVC)"
+              "text": "2.1 POSIX Code in Global Targets (MSVC Build Blockers)"
             },
             {
               "type": "table",
               "headers": [
-                "Componente",
-                "Arquivos e Linhas",
-                "Causa POSIX / Linux-only",
-                "Adaptação Necessária para Windows"
+                "Component",
+                "Files and Lines",
+                "POSIX / Linux-only Cause",
+                "Adaptation Required for Windows"
               ],
               "rows": [
                 [
                   "App SDK (arsdk_app)",
                   "src/libraries/sdk/app.c:21-30, 105-116, 526-647, 742",
-                  "Inclui unistd.h, fcntl.h, poll.h, sockets POSIX; invoca fcntl(F_GET_SEALS), poll(), clock_gettime().",
-                  "Separar lógica de aplicação em núcleo portável e transporte de segredos via HANDLE / Named Pipe autenticado em vez de descritor int."
+                  "Includes unistd.h, fcntl.h, poll.h, POSIX sockets; invokes fcntl(F_GET_SEALS), poll(), clock_gettime().",
+                  "Separate application logic into a portable core and secret transport via HANDLE / authenticated Named Pipe instead of an int descriptor."
                 ],
                 [
-                  "Memória Sensível (arsensitive_mem)",
+                  "Sensitive Memory (arsensitive_mem)",
                   "src/libraries/memory/sensitive.c:19-24, 33-44, 46-66, 73-96",
-                  "Usa pthread_mutex_t, PTHREAD_MUTEX_INITIALIZER, unistd.h e madvise(MADV_DONTDUMP).",
-                  "Migrar sincronização para HAL ou SRWLOCK; usar VirtualLock para prevenir swap e configurar Crash Dumps via WER."
+                  "Uses pthread_mutex_t, PTHREAD_MUTEX_INITIALIZER, unistd.h and madvise(MADV_DONTDUMP).",
+                  "Migrate synchronization to the HAL or SRWLOCK; use VirtualLock to prevent swap and configure Crash Dumps via WER."
                 ],
                 [
                   "Vault Store (arvault_store)",
                   "src/libraries/vault/store.c:19-32, 1081-1173, 1229-1241",
-                  "Depende de memfd para segredos; caminho de persistência Windows usa fopen sem ACLs equivalentes a 0600.",
-                  "Usar CreateFileMappingW com DACL restritiva ou Named Pipe para IPC; aplicar DACLs explícitas para usuário/serviço no armazenamento."
+                  "Depends on memfd for secrets; the Windows persistence path uses fopen without ACLs equivalent to 0600.",
+                  "Use CreateFileMappingW with a restrictive DACL or Named Pipe for IPC; apply explicit DACLs for user/service on storage."
                 ],
                 [
                   "Index & Layering (arindex, ardeploy)",
                   "src/libraries/package/index.c:13-19, 436-446src/libraries/package/index_writer.c:12-22, 302-322src/libraries/deploy/layering.c:16-31, 138-174, 314-530",
-                  "Uso de descritores relativos: openat(), O_NOFOLLOW, O_CLOEXEC, fchmodat(), mkstemp(), dirent.h, ioctl(FICLONE).",
-                  "Implementar operações de filesystem baseadas em HANDLE via CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT), validação de reparse points e ACLs."
+                  "Use of relative descriptors: openat(), O_NOFOLLOW, O_CLOEXEC, fchmodat(), mkstemp(), dirent.h, ioctl(FICLONE).",
+                  "Implement HANDLE-based filesystem operations via CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT), reparse point validation and ACLs."
                 ],
                 [
-                  "Auditoria e Daemons",
+                  "Audit and Daemons",
                   "src/libraries/audit/hash_chain.c:15-23, 323-355src/daemons/ar_auditd/main.c:18-23src/daemons/ar_chronod/main.c:16-23src/daemons/ar_cored/main.c:20-25src/daemons/ar_eventd/main.c:17-28",
-                  "Uso de locks POSIX fcntl(), descritores Unix, AF_UNIX, sinais POSIX e poll().",
-                  "Portar locking para LockFileEx, IPC para Named Pipes locais autenticados e lifecycle para Service Control Manager (SCM)."
+                  "Use of POSIX locks fcntl(), Unix descriptors, AF_UNIX, POSIX signals and poll().",
+                  "Port locking to LockFileEx, IPC to authenticated local Named Pipes and lifecycle to the Service Control Manager (SCM)."
                 ],
                 [
-                  "Daemon de Recursos (ar_resourced)",
+                  "Resource Daemon (ar_resourced)",
                   "src/daemons/ar_resourced/main.c:111-116src/libraries/resources/psi.c:307-313",
-                  "Requer leitura estrita de /proc/pressure/memory (Linux PSI). Falha imediatamente fora do Linux.",
-                  "Abstrair métrica de pressão de memória: no Windows, utilizar GlobalMemoryStatusEx, GetPerformanceInfo e contadores de Job Object."
+                  "Requires strict reading of /proc/pressure/memory (Linux PSI). Fails immediately outside Linux.",
+                  "Abstract the memory pressure metric: on Windows, use GlobalMemoryStatusEx, GetPerformanceInfo and Job Object counters."
                 ],
                 [
-                  "Merge do SDK",
+                  "SDK Merge",
                   "src/CMakeLists.txt:346-405",
-                  "Script de empacotamento chama ar -x, ar qc e ranlib, incompatíveis com o lib.exe do MSVC.",
-                  "Utilizar branch específica para MSVC chamando lib.exe ou exportar targets estáticos sem unificação destrutiva de .a."
+                  "The packaging script calls ar -x, ar qc and ranlib, incompatible with MSVC's lib.exe.",
+                  "Use a specific branch for MSVC calling lib.exe or export static targets without destructive .a unification."
                 ]
               ]
             },
@@ -2969,86 +2969,86 @@
           ]
         },
         {
-          "id": "3-stubs-nulos-existentes-no-windows-criticos-para-runtime",
+          "id": "3-existing-null-stubs-on-windows-runtime-critical",
           "order": 4,
-          "title": "3. Stubs Nulos Existentes no Windows (Críticos para Runtime)",
+          "title": "3. Existing Null Stubs on Windows (Runtime-Critical)",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "Quando o CMake é configurado fora do Linux, os seguintes arquivos são selecionados:"
+              "text": "When CMake is configured outside Linux, the following files are selected:"
             },
             {
               "type": "table",
               "headers": [
-                "Módulo",
-                "Arquivo de Stub Windows",
-                "Impacto no Funcionamento"
+                "Module",
+                "Windows Stub File",
+                "Impact on Operation"
               ],
               "rows": [
                 [
-                  "Canal de IPC v2",
+                  "IPC Channel v2",
                   "src/libraries/ipc/ipc_channel_unsupported.c",
-                  "Todas as operações de leitura/escrita retornam -1. Comunicação entre componentes inoperante."
+                  "All read/write operations return -1. Communication between components inoperative."
                 ],
                 [
-                  "Multiplexador IPC",
+                  "IPC Multiplexer",
                   "src/libraries/ipc/epoll_multiplexer_unsupported.c",
-                  "Espera de eventos assíncronos não suportada (depende de epoll)."
+                  "Asynchronous event waiting not supported (depends on epoll)."
                 ],
                 [
                   "Memloader",
                   "src/libraries/loader/memloader_unsupported.c",
-                  "Não executa código a partir de memória selada (memfd)."
+                  "Does not execute code from sealed memory (memfd)."
                 ],
                 [
                   "Sovereign Loader",
                   "src/libraries/loader/sovereign_loader_unsupported.c",
-                  "Staging e verificação de integridade de .arapp falham com erro de plataforma."
+                  "Staging and integrity verification of .arapp fail with a platform error."
                 ],
                 [
-                  "Montagens de Sandbox",
+                  "Sandbox Mounts",
                   "src/libraries/sandbox/mounts_unsupported.c",
-                  "Isolamento de diretórios, namespaces privados e chroot inoperantes."
+                  "Directory isolation, private namespaces and chroot inoperative."
                 ],
                 [
-                  "Isolamento de Processo",
-                  "Target ausente no Windows",
-                  "Seccomp, cgroups v2 e namespaces Linux não existem no Windows."
+                  "Process Isolation",
+                  "Target missing on Windows",
+                  "Seccomp, cgroups v2 and Linux namespaces do not exist on Windows."
                 ],
                 [
                   "Devmode Jail",
                   "src/libraries/sandbox/devmode_jail_unsupported.c",
-                  "Ambiente controlado para desenvolvimento falha ao iniciar."
+                  "The controlled development environment fails to start."
                 ],
                 [
-                  "Passagem de Descritor",
+                  "Descriptor Passing",
                   "src/libraries/deploy/fd_pass_unsupported.c",
-                  "Não transfere sockets abertos entre processos (sem SCM_RIGHTS)."
+                  "Does not transfer open sockets between processes (no SCM_RIGHTS)."
                 ],
                 [
                   "Socket Handover",
                   "src/libraries/supervisor/socket_handover_unsupported.c",
-                  "Atualização zero-downtime falha ao transferir o listener do socket."
+                  "Zero-downtime update fails to transfer the socket listener."
                 ],
                 [
-                  "Drain de Conexões",
+                  "Connection Drain",
                   "src/libraries/deploy/drain_unsupported.c",
-                  "Não realiza esvaziamento gracioso de conexões ativas."
+                  "Does not perform graceful draining of active connections."
                 ],
                 [
-                  "Atomic Swap de Versão",
+                  "Version Atomic Swap",
                   "src/libraries/deploy/atomic_swap_unsupported.c",
-                  "Não existe ativação atômica de nova release via symlink atômico."
+                  "There is no atomic activation of a new release via atomic symlink."
                 ],
                 [
                   "Guest Channel & Router",
                   "src/libraries/ipc/guest_channel_unsupported.csrc/libraries/supervisor/guest_router_unsupported.c",
-                  "Roteamento de mensagens host <-> guest e controle do supervisor inoperantes."
+                  "Host <-> guest message routing and supervisor control inoperative."
                 ],
                 [
-                  "Hooks de Ciclo de Vida",
+                  "Lifecycle Hooks",
                   "src/libraries/hooks/hooks_unsupported.c",
-                  "Hooks pós-instalação e pré-ativação desativados."
+                  "Post-install and pre-activation hooks disabled."
                 ]
               ]
             },
@@ -3058,36 +3058,36 @@
           ]
         },
         {
-          "id": "4-auditoria-de-falhas-no-hal-windows-atual-src-platform-hal-windows",
+          "id": "4-failure-audit-in-the-current-windows-hal-src-platform-hal-windows",
           "order": 5,
-          "title": "4. Auditoria de Falhas no HAL Windows Atual (src/platform/hal/windows/)",
+          "title": "4. Failure Audit in the Current Windows HAL (src/platform/hal/windows/)",
           "blocks": [
             {
               "type": "paragraph",
-              "text": "Embora exista código Win32 implementado, identificamos vulnerabilidades e limitações técnicas:"
+              "text": "Although Win32 code exists, we identified vulnerabilities and technical limitations:"
             },
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Uso Indiscriminado de APIs ANSI e Buffers MAX_PATH:",
-                "– file.c, fs.c, module.c, process.c: utilizam CreateDirectoryA, CreateFileA, LoadLibraryA, CreateProcessA e buffers estáticos de 260 bytes.",
-                "– Risco: Corrupção de caminhos Unicode (acentos, diretórios internacionais), estouro de buffer e falhas em caminhos longos (> 260 caracteres).",
-                "– Correção: Migrar integralmente para APIs Unicode (*W), conversão estrita de UTF-8 via MultiByteToWideChar, e alocação dinâmica.",
-                "Truncamento de Handles de Socket (SOCKET -> int):",
-                "– src/platform/hal/windows/socket.c: Faz cast de SOCKET (que é UINT_PTR de 64 bits no Windows x64) para int de 32 bits ((int)s, (SOCKET)fd).",
-                "– Risco: Truncamento do handle, corrupção de descritores, I/O em conexões trocadas e comportamento indefinido.",
-                "– Correção: Criar tipo abstrato ar_socket_handle_t mantendo integridade de uintptr_t.",
-                "Multiplexação por select() com FD_SETSIZE:",
-                "– src/platform/hal/windows/poll.c: Emula poll utilizando select().",
-                "– Risco: Limite máximo rígido de 64 sockets por conjunto (FD_SETSIZE), complexidade $O(N)$ e ausência de escalabilidade.",
-                "– Correção: Reescrever o backend de I/O assíncrono para I/O Completion Ports (IOCP).",
-                "Sinais e Encerramento Forçado de Processos:",
-                "– process.c: Tanto AR_PROCESS_SIGNAL_TERM quanto KILL executam TerminateProcess(). Não há protocolo de encerramento gracioso.",
-                "– HUP não é suportado, quebrando o mecanismo de recarregamento sem reinicialização.",
-                "– Janela de corrida na criação de processos associados a Job Objects (devem ser criados suspensos com CREATE_SUSPENDED, vinculados ao Job Object e somente então resumidos).",
-                "Criação de Threads via CreateThread:",
-                "– thread.c: Usa CreateThread diretamente em vez de _beginthreadex, o que pode causar vazamento de recursos na CRT C/C++."
+                "Indiscriminate Use of ANSI APIs and MAX_PATH Buffers:",
+                "– file.c, fs.c, module.c, process.c: use CreateDirectoryA, CreateFileA, LoadLibraryA, CreateProcessA and static buffers of 260 bytes.",
+                "– Risk: Unicode path corruption (accents, international directories), buffer overflow and failures on long paths (> 260 characters).",
+                "– Fix: Migrate entirely to Unicode APIs (*W), strict UTF-8 conversion via MultiByteToWideChar, and dynamic allocation.",
+                "Socket Handle Truncation (SOCKET -> int):",
+                "– src/platform/hal/windows/socket.c: Casts SOCKET (which is a 64-bit UINT_PTR on Windows x64) to a 32-bit int ((int)s, (SOCKET)fd).",
+                "– Risk: Handle truncation, descriptor corruption, I/O on crossed connections and undefined behavior.",
+                "– Fix: Create an abstract type ar_socket_handle_t preserving uintptr_t integrity.",
+                "Multiplexing via select() with FD_SETSIZE:",
+                "– src/platform/hal/windows/poll.c: Emulates poll using select().",
+                "– Risk: Rigid maximum limit of 64 sockets per set (FD_SETSIZE), $O(N)$ complexity and lack of scalability.",
+                "– Fix: Rewrite the asynchronous I/O backend to use I/O Completion Ports (IOCP).",
+                "Signals and Forced Process Termination:",
+                "– process.c: Both AR_PROCESS_SIGNAL_TERM and KILL execute TerminateProcess(). There is no graceful termination protocol.",
+                "– HUP is not supported, breaking the reload mechanism without restart.",
+                "– Race window in the creation of processes associated with Job Objects (they must be created suspended with CREATE_SUSPENDED, bound to the Job Object and only then resumed).",
+                "Thread Creation via CreateThread:",
+                "– thread.c: Uses CreateThread directly instead of _beginthreadex, which can cause resource leaks in the C/C++ CRT."
               ]
             },
             {
@@ -3096,22 +3096,22 @@
           ]
         },
         {
-          "id": "5-scripts-infraestrutura-e-instalacao",
+          "id": "5-scripts-infrastructure-and-installation",
           "order": 6,
-          "title": "5. Scripts, Infraestrutura e Instalação",
+          "title": "5. Scripts, Infrastructure and Installation",
           "blocks": [
             {
               "type": "list",
               "ordered": true,
               "items": [
-                "Scripts .bat Inseguros:",
-                "– stop.bat: Executa taskkill /f /im node.exe, python.exe e encerra PIDs vinculados a portas locais indiscriminadamente, podendo derrubar serviços de terceiros do desenvolvedor.",
-                "– build.bat: Força inclusão de C:\\Program Files\\Go\\bin, apaga db.sqlite e dados locais antes da compilação e não verifica pré-requisitos como OpenSSL.",
-                "Download Inseguro no Instalador Win32:",
-                "– src/commands/arinstall/installer_core.c: Utiliza URLDownloadToFileA sem conferência prévia de hash SHA-512 ou assinatura digital do manifesto.",
-                "– Extração de ZIP (extract_zip_to_dir) não valida retornos individuais e não possui defesa explícita contra Zip Slip em caminhos relativos.",
-                "Ausência de Serviço Windows:",
-                "– O projeto possui alrios.service (Systemd para Linux), mas não implementa binário ou registro de Windows Service no Service Control Manager (SCM)."
+                "Unsafe .bat Scripts:",
+                "– stop.bat: Runs taskkill /f /im node.exe, python.exe and indiscriminately terminates PIDs bound to local ports, potentially taking down the developer's third-party services.",
+                "– build.bat: Forces inclusion of C:\\Program Files\\Go\\bin, deletes db.sqlite and local data before compilation and does not check prerequisites such as OpenSSL.",
+                "Unsafe Download in the Win32 Installer:",
+                "– src/commands/arinstall/installer_core.c: Uses URLDownloadToFileA without prior verification of the SHA-512 hash or the manifest's digital signature.",
+                "– ZIP extraction (extract_zip_to_dir) does not validate individual return values and has no explicit defense against Zip Slip on relative paths.",
+                "Absence of a Windows Service:",
+                "– The project has alrios.service (Systemd for Linux), but does not implement a Windows Service binary or registration in the Service Control Manager (SCM)."
               ]
             },
             {
@@ -3120,94 +3120,94 @@
           ]
         },
         {
-          "id": "6-roadmap-sequencial-para-implementacao-windows",
+          "id": "6-sequential-roadmap-for-windows-implementation",
           "order": 7,
-          "title": "6. Roadmap Sequencial para Implementação Windows",
+          "title": "6. Sequential Roadmap for Windows Implementation",
           "blocks": [
             {
               "type": "heading",
               "level": 3,
-              "text": "Fase 0: Arquitetura e Contratos de Plataforma"
+              "text": "Phase 0: Architecture and Platform Contracts"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Definir perfis formais de suporte: Developer CLI vs. Runtime Completo vs. Windows Service.",
-                "Criar tipos opacos para handles no HAL (ar_file_t, ar_socket_t, ar_proc_t), eliminando o uso de int como identificador universal.",
-                "Especificar o modelo de entrega de segredos e execução no Windows (substituindo a semântica de memfd por staging autenticado em disco com DACL restrita)."
+                "Define formal support profiles: Developer CLI vs. Full Runtime vs. Windows Service.",
+                "Create opaque types for handles in the HAL (ar_file_t, ar_socket_t, ar_proc_t), eliminating the use of int as a universal identifier.",
+                "Specify the secret delivery and execution model on Windows (replacing the memfd semantics with authenticated on-disk staging under a restrictive DACL)."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "Fase 1: Portabilidade de Build (MSVC)"
+              "text": "Phase 1: Build Portability (MSVC)"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Dividir bibliotecas com código POSIX (arsdk_app, arsensitive_mem, arvault_store, arindex, ardeploy) em núcleo comum e backends _linux.c / _windows.c.",
-                "Substituir o script de concatenação de arquivos estáticos (ar) no CMake por compatibilidade nativa com lib.exe.",
-                "Criar presets do CMake (windows-msvc-release) configurando include paths e bibliotecas do OpenSSL via vcpkg ou diretórios determinísticos."
+                "Split libraries with POSIX code (arsdk_app, arsensitive_mem, arvault_store, arindex, ardeploy) into a common core and _linux.c / _windows.c backends.",
+                "Replace the static file concatenation script (ar) in CMake with native lib.exe compatibility.",
+                "Create CMake presets (windows-msvc-release) configuring include paths and OpenSSL libraries via vcpkg or deterministic directories."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "Fase 2: HAL Windows Maduro e Seguro"
+              "text": "Phase 2: Mature and Secure Windows HAL"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Migrar todas as funções de arquivo, diretório, módulo e processo no HAL para variantes Unicode (W) com paths UTF-8 normalizados.",
-                "Eliminar casts de SOCKET para int.",
-                "Criar backend IOCP para substituir a emulação via select().",
-                "Implementar criação atômica e segura de processos associados a Job Objects com token restrito."
+                "Migrate all file, directory, module and process functions in the HAL to Unicode (W) variants with normalized UTF-8 paths.",
+                "Eliminate SOCKET to int casts.",
+                "Create an IOCP backend to replace the emulation via select().",
+                "Implement atomic and secure creation of processes associated with Job Objects with a restricted token."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "Fase 3: IPC, Identidade Local e Isolamento"
+              "text": "Phase 3: IPC, Local Identity and Isolation"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Implementar transporte IPC sobre Named Pipes locais restritos (PIPE_REJECT_REMOTE_CLIENTS) com verificação do SID/PID do chamador.",
-                "Substituir SCM_RIGHTS por transferência controlada de sockets via WSADuplicateSocket e handles via DuplicateHandle.",
-                "Implementar arsandbox_windows utilizando AppContainer, tokens restritos, Job Objects e políticas de mitigação de processos."
+                "Implement IPC transport over restricted local Named Pipes (PIPE_REJECT_REMOTE_CLIENTS) with caller SID/PID verification.",
+                "Replace SCM_RIGHTS with controlled socket transfer via WSADuplicateSocket and handles via DuplicateHandle.",
+                "Implement arsandbox_windows using AppContainer, restricted tokens, Job Objects and process mitigation policies."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "Fase 4: Deploy, Serviço e Instalador"
+              "text": "Phase 4: Deploy, Service and Installer"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Implementar ativação atômica de versões no Windows usando arquivos ponteiro com ReplaceFileW.",
-                "Criar host de serviço Windows integrado ao SCM.",
-                "Atualizar o instalador arinstall para validar assinaturas criptográficas dos pacotes baixados e extrair arquivos com proteção de ACLs.",
-                "Corrigir scripts .bat para operar exclusivamente sobre os processos da instância do ALRIOS via Job Objects."
+                "Implement atomic version activation on Windows using pointer files with ReplaceFileW.",
+                "Create a Windows service host integrated with the SCM.",
+                "Update the arinstall installer to validate cryptographic signatures of downloaded packages and extract files with ACL protection.",
+                "Fix the .bat scripts to operate exclusively on the ALRIOS instance processes via Job Objects."
               ]
             },
             {
               "type": "heading",
               "level": 3,
-              "text": "Fase 5: CI/CD e Validação"
+              "text": "Phase 5: CI/CD and Validation"
             },
             {
               "type": "list",
               "ordered": false,
               "items": [
-                "Configurar runner windows-latest obrigatório no GitHub Actions.",
-                "Habilitar compilação MSVC com /W4 /WX.",
-                "Executar testes automatizados em ambiente Windows limpo antes de gerar qualquer release pública."
+                "Configure a mandatory windows-latest runner in GitHub Actions.",
+                "Enable MSVC compilation with /W4 /WX.",
+                "Run automated tests in a clean Windows environment before generating any public release."
               ]
             }
           ]
@@ -3216,8 +3216,8 @@
     }
   ],
   "source": {
-    "docs_ref": "b42b7449b71718c90b187f72f2dc3ed6336303d3",
-    "docs_updated_at": "2026-12-10T22:44:54.000Z",
+    "docs_ref": "bd4f69f2c2a5530daf73cdf764762b7cdfa9564e",
+    "docs_updated_at": "2026-12-11T01:42:12.000Z",
     "ownership": {
       "path": "alri-responsibility.arord",
       "sha256": "c3de3f4d38b7e676ca4670a24590ce452b77fc92fa364cb5d2ca03cb92779a34"
