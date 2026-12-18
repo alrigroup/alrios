@@ -235,6 +235,7 @@ static void print_usage(void) {
   printf("  alrios restart <app>             (reinicia um aplicativo)\n");
   printf("  alrios start add|del <app>       (configura inicializacao automatica)\n");
   printf("  alrios arpm <comando>            (gerenciador de pacotes soberanos .arapp)\n");
+  printf("  alrios arauthctl <comando>       (root-only God-Mode CLI de identidade arauth)\n");
   printf("  alrios fullupdate [--force]      (rebuild incremental de apps e reload)\n");
   printf("  alrios update <alvo>             (alvo: all|alrios|armake|arinstall)\n");
   printf("  alrios build -p <SRC> [-o <OUT>] (compila diretorio de app -> .arapp)\n");
@@ -833,6 +834,38 @@ static int cmd_build(int argc, char *argv[]) {
   return 0;
 }
 
+static int cmd_arauthctl(int argc, char **argv) {
+#ifdef _WIN32
+  (void)argc; (void)argv;
+  fprintf(stderr, "ERROR: alrios arauthctl is only supported on Linux ALRIOS hosts.\n");
+  return 1;
+#else
+  if (geteuid() != 0) {
+    fprintf(stderr, "ERROR: alrios arauthctl requires root privileges (UID 0). Run with: sudo alrios arauthctl ...\n");
+    return 1;
+  }
+  char base[1024];
+  get_base_dir(base, sizeof(base));
+  char bin_path[1200];
+  snprintf(bin_path, sizeof(bin_path), "%s/bin/arauthctl", base);
+  if (access(bin_path, X_OK) != 0) {
+    fprintf(stderr, "ERROR: arauthctl module not found or not executable at %s\n", bin_path);
+    return 1;
+  }
+  char **exec_argv = (char **)calloc((size_t)argc + 1, sizeof(char *));
+  if (!exec_argv) return 1;
+  exec_argv[0] = bin_path;
+  for (int i = 1; i < argc; i++) {
+    exec_argv[i] = argv[i];
+  }
+  exec_argv[argc] = NULL;
+  execv(bin_path, exec_argv);
+  perror("execv arauthctl");
+  free(exec_argv);
+  return 1;
+#endif
+}
+
 static int cmd_deploy(int argc, char *argv[]) {
   if (argc < 3) {
     printf("Uso: alrios deploy <app_name> [caminho_pacote.arapp]\n");
@@ -891,6 +924,9 @@ int main(int argc, char *argv[]) {
   /* Comandos do Ciclo de Vida do SO (arcore 9600) */
   if (strcmp(a1, "arpm") == 0 || strcmp(a1, "pkg") == 0)
     return cmd_arpm(argc - 1, argv + 1);
+
+  if (strcmp(a1, "arauthctl") == 0 || strcmp(a1, "arauth") == 0)
+    return cmd_arauthctl(argc - 1, argv + 1);
 
   if (strcmp(a1, "deploy") == 0)
     return cmd_deploy(argc, argv);
