@@ -10,6 +10,7 @@
 #include <alrios/platform/aros_hal.h>
 #include "ctl.h"
 #include "loader.h"
+#include "alrios/supervisor/loader.h"
 #include "log.h"
 #include <signal.h>
 #include <stdio.h>
@@ -305,6 +306,32 @@ int main(void) {
 
   if (initialize_execution_policy() != 0) {
     return 1;
+  }
+
+  /* Optional native Vault bootstrap (encrypted store + 0600 key file; never in environ) */
+  {
+    char base_dir[1024];
+    char default_store[1280];
+    char default_key[1280];
+    loader_get_base_dir(base_dir, (int)sizeof(base_dir));
+    const char *store_path = getenv("ALRIOS_VAULT_STORE");
+    const char *key_path = getenv("ALRIOS_VAULT_KEY_FILE");
+    if (!store_path || store_path[0] == '\0') {
+      snprintf(default_store, sizeof(default_store), "%s/vault.store", base_dir);
+      store_path = default_store;
+    }
+    if (!key_path || key_path[0] == '\0') {
+      snprintf(default_key, sizeof(default_key), "%s/vault.key", base_dir);
+      key_path = default_key;
+    }
+    if (ar_fs_exists(store_path) && ar_fs_exists(key_path)) {
+      if (ar_supervisor_load_vault_from_files(loader_get_supervisor_context(),
+                                              store_path, key_path) == 0) {
+        alri_printf("  " GRN "✓" RST " Native Vault sealed store loaded\n");
+      } else {
+        fprintf(stderr, "  \033[33m!\033[0m Vault store present but failed to load (check 0600 key permissions)\n");
+      }
+    }
   }
 
   /*

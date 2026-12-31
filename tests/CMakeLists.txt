@@ -135,4 +135,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(test_sdd_hal_io PRIVATE "${CMAKE_SOURCE_DIR}/include")
     target_link_libraries(test_sdd_hal_io PRIVATE arhal OpenSSL::SSL OpenSSL::Crypto pthread)
     add_test(NAME sdd_hal_io COMMAND test_sdd_hal_io)
+
+    add_executable(test_vault_node_hotreload_rust_sec test_vault_node_hotreload_rust_sec.c)
+    target_include_directories(test_vault_node_hotreload_rust_sec PRIVATE
+        "${CMAKE_SOURCE_DIR}/include"
+        "${CMAKE_SOURCE_DIR}/src/libraries/archive"
+        "${CMAKE_SOURCE_DIR}/src/libraries/manifest"
+    )
+    target_link_libraries(test_vault_node_hotreload_rust_sec PRIVATE
+        arsupervisor arhal ararchive arvault_store OpenSSL::Crypto
+    )
+    add_test(NAME vault_node_hotreload_rust_sec COMMAND test_vault_node_hotreload_rust_sec)
 endif()

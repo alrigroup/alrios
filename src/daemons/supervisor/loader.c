@@ -24,6 +24,9 @@
 #endif
 #include "alrios/package/arpkg.h"
 #include "alrios/package/arapp_v2.h"
+#ifdef ALRIOS_HAS_RUST_SEC
+#include "alrios_sec.h"
+#endif
 #include "zip.h"
 #include "log.h"
 
@@ -775,6 +778,10 @@ static void handle_app_termination(ar_supervisor_context_t *ctx, loader_app_t *a
     if (!a) return;
     drain_app_pipes(a);
     close_app_pipes(a);
+    if (a->secrets_dir[0] != '\0') {
+        ar_supervisor_cleanup_app_secrets_dir(a->secrets_dir);
+        a->secrets_dir[0] = '\0';
+    }
     int dead_pid = a->pid;
     a->pid = 0;
 
@@ -811,6 +818,7 @@ static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
                                       const char *app_dir,
                                       const char *exec_path,
                                       const char *runtime_path,
+                                      const char *secrets_dir,
                                       char *const argv[],
                                       char *const envp[],
                                       unsigned int flags,
@@ -864,6 +872,9 @@ static int spawn_isolated_app_process(ar_supervisor_context_t *ctx,
     }
     if (runtime_path && runtime_path[0] != '\0' && access(runtime_path, F_OK) == 0) {
         rx_roots[rx_count++] = runtime_path;
+    }
+    if (secrets_dir && secrets_dir[0] != '\0' && access(secrets_dir, F_OK) == 0) {
+        rx_roots[rx_count++] = secrets_dir;
     }
 
     /* Runtime basics (node/python/etc.) plus the files the C library reads
@@ -964,6 +975,49 @@ static void spawn_survive_check(ar_supervisor_context_t *ctx, loader_app_t *a) {
     }
 }
 
+static void free_simple_envp(char **envp) {
+    if (!envp) return;
+    for (size_t i = 0; envp[i] != NULL; i++) {
+        OPENSSL_cleanse(envp[i], strlen(envp[i]));
+        free(envp[i]);
+    }
+    free(envp);
+}
+
+static char **build_secrets_dir_envp(const char *secrets_dir) {
+    static const char *const passthrough_vars[] = {
+        "PATH", "HOME", "NODE_ENV", "TMPDIR", "LANG", "TZ"
+    };
+    const size_t pt_count = sizeof(passthrough_vars) / sizeof(passthrough_vars[0]);
+    char **envp = (char **)calloc(pt_count + 2U, sizeof(char *));
+    if (!envp) return NULL;
+
+    size_t idx = 0U;
+    size_t sd_len = strlen("ALRIOS_SECRETS_DIR=") + strlen(secrets_dir) + 1U;
+    envp[idx] = (char *)malloc(sd_len);
+    if (!envp[idx]) {
+        free_simple_envp(envp);
+        return NULL;
+    }
+    snprintf(envp[idx], sd_len, "ALRIOS_SECRETS_DIR=%s", secrets_dir);
+    idx++;
+
+    for (size_t i = 0U; i < pt_count; i++) {
+        const char *val = getenv(passthrough_vars[i]);
+        if (!val || val[0] == '\0') continue;
+        size_t len = strlen(passthrough_vars[i]) + 1U + strlen(val) + 1U;
+        envp[idx] = (char *)malloc(len);
+        if (!envp[idx]) {
+            free_simple_envp(envp);
+            return NULL;
+        }
+        snprintf(envp[idx], len, "%s=%s", passthrough_vars[i], val);
+        idx++;
+    }
+    envp[idx] = NULL;
+    return envp;
+}
+
 static int spawn_with_pipes(ar_supervisor_context_t *ctx,
                             const ar_app_manifest_t *m,
                             const char *app_name,
@@ -974,16 +1028,41 @@ static int spawn_with_pipes(ar_supervisor_context_t *ctx,
                             const char *app_dir,
                             unsigned int flags) {
     char **app_envp = NULL;
-    size_t app_envp_count = 0;
-    if (m && ar_supervisor_prepare_app_envp(ctx, m, &app_envp, &app_envp_count) != 0) {
-        app_record_failure(ctx, a, "SPAWN", EACCES,
-                           "vault secret injection failed (fail-closed)");
-        return -1;
+    char secrets_dir[1024];
+    secrets_dir[0] = '\0';
+
+    if (m && m->secret_count > 0) {
+        uint32_t target_uid = 0U;
+        uint32_t target_gid = 0U;
+#ifdef __linux__
+        if (alrios_sandbox_derive_app_id_ugid(m->name, &target_uid, &target_gid) != 0) {
+            app_record_failure(ctx, a, "SPAWN", EACCES,
+                               "failed to derive app uid/gid for vault secrets");
+            return -1;
+        }
+#endif
+        if (ar_supervisor_prepare_app_secrets_dir(ctx, m, target_uid, target_gid,
+                                                  secrets_dir, sizeof(secrets_dir)) != 0) {
+            app_record_failure(ctx, a, "SPAWN", EACCES,
+                               "vault secret materialization failed (fail-closed)");
+            return -1;
+        }
+        app_envp = build_secrets_dir_envp(secrets_dir);
+        if (!app_envp) {
+            ar_supervisor_cleanup_app_secrets_dir(secrets_dir);
+            app_record_failure(ctx, a, "SPAWN", ENOMEM,
+                               "failed to allocate ALRIOS_SECRETS_DIR envp");
+            return -1;
+        }
     }
 
     if (a) {
         close_app_pipes(a);
         ar_ringbuf_reset(&a->ringbuf);
+        if (a->secrets_dir[0] != '\0' && strcmp(a->secrets_dir, secrets_dir) != 0) {
+            ar_supervisor_cleanup_app_secrets_dir(a->secrets_dir);
+            a->secrets_dir[0] = '\0';
+        }
     }
 
     int log_out_fd = -1, log_err_fd = -1;
@@ -1000,6 +1079,7 @@ static int spawn_with_pipes(ar_supervisor_context_t *ctx,
 #ifdef __linux__
     int pid = (m != NULL)
         ? spawn_isolated_app_process(ctx, m, app_dir, exe_path, runtime_path,
+                                     secrets_dir[0] ? secrets_dir : NULL,
                                      argv, app_envp, flags, child_stdout, child_stderr)
         : ar_process_spawn_redirect(exe_path, argv, app_envp, app_dir,
                                     flags, child_stdout, child_stderr);
@@ -1008,7 +1088,13 @@ static int spawn_with_pipes(ar_supervisor_context_t *ctx,
     int pid = ar_process_spawn_redirect(exe_path, argv, app_envp, app_dir,
                                         flags, child_stdout, child_stderr);
 #endif
-    ar_supervisor_free_app_envp(app_envp, app_envp_count);
+    free_simple_envp(app_envp);
+
+    if (pid > 0 && a != NULL && secrets_dir[0] != '\0') {
+        snprintf(a->secrets_dir, sizeof(a->secrets_dir), "%s", secrets_dir);
+    } else if (pid <= 0 && secrets_dir[0] != '\0') {
+        ar_supervisor_cleanup_app_secrets_dir(secrets_dir);
+    }
 
 #ifdef _WIN32
     if (have_out_pipe) { _close(out_pipe[1]); out_pipe[1] = -1; }
@@ -1354,6 +1440,430 @@ void ar_supervisor_free_app_envp(char **envp, size_t count) {
     if (envp) {
         alrios_vault_store_free_envp(envp, count);
     }
+}
+
+static int sec_validate_app_name_c(const char *name) {
+#ifdef ALRIOS_HAS_RUST_SEC
+    return alrios_sec_validate_app_name(name);
+#else
+    if (!name || !name[0] || name[0] == '.' || name[0] == '-') return -1;
+    size_t len = strlen(name);
+    if (len == 0 || len >= AR_APP_NAME_MAX) return -1;
+    if (strstr(name, "..") != NULL) return -1;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)name[i];
+        int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                 (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!ok) return -1;
+    }
+    return 0;
+#endif
+}
+
+static int sec_validate_secret_name_c(const char *name) {
+#ifdef ALRIOS_HAS_RUST_SEC
+    return alrios_sec_validate_secret_name(name);
+#else
+    if (!name || !name[0]) return -1;
+    size_t len = strlen(name);
+    if (len == 0 || len >= AR_SECRET_KEY_MAX) return -1;
+    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || strstr(name, "..") != NULL) return -1;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)name[i];
+        int ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                 (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!ok) return -1;
+    }
+    return 0;
+#endif
+}
+
+void ar_supervisor_cleanup_app_secrets_dir(const char *secrets_dir) {
+    if (!secrets_dir || secrets_dir[0] == '\0') return;
+#ifndef _WIN32
+    int dir_fd = open(secrets_dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir_fd >= 0) {
+        DIR *d = fdopendir(dir_fd);
+        if (d) {
+            struct dirent *ent;
+            while ((ent = readdir(d)) != NULL) {
+                if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+                    continue;
+                }
+                int fd = openat(dir_fd, ent->d_name, O_WRONLY | O_NOFOLLOW | O_CLOEXEC);
+                if (fd >= 0) {
+                    struct stat st;
+                    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= 65536) {
+                        unsigned char zeros[512];
+                        memset(zeros, 0, sizeof(zeros));
+                        off_t rem = st.st_size;
+                        while (rem > 0) {
+                            size_t chunk = (rem > (off_t)sizeof(zeros)) ? sizeof(zeros) : (size_t)rem;
+                            ssize_t w = write(fd, zeros, chunk);
+                            if (w <= 0) break;
+                            rem -= (off_t)w;
+                        }
+                    }
+                    close(fd);
+                }
+                (void)unlinkat(dir_fd, ent->d_name, 0);
+            }
+            closedir(d);
+        } else {
+            close(dir_fd);
+        }
+    }
+    (void)rmdir(secrets_dir);
+#else
+    rm_rf(secrets_dir);
+#endif
+}
+
+#ifndef _WIN32
+static int ensure_restricted_dir_mode(const char *dir_path, mode_t mode,
+                                      uint32_t target_uid, uint32_t target_gid,
+                                      int apply_owner) {
+    if (mkdir(dir_path, mode) != 0 && errno != EEXIST) {
+        return -1;
+    }
+    int fd = open(dir_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+        return -1;
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+    if (fchmod(fd, mode) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (apply_owner && geteuid() == 0 && target_uid > 0U) {
+        if (fchown(fd, (uid_t)target_uid, (gid_t)target_gid) != 0) {
+            close(fd);
+            return -1;
+        }
+    }
+    close(fd);
+    return 0;
+}
+
+static int write_secret_file_0600(const char *dir_path, const char *secret_name,
+                                  const unsigned char *data, size_t data_len,
+                                  uint32_t target_uid, uint32_t target_gid) {
+    char file_path[1280];
+    int n = snprintf(file_path, sizeof(file_path), "%s/%s", dir_path, secret_name);
+    if (n < 0 || (size_t)n >= sizeof(file_path)) {
+        return -1;
+    }
+    (void)unlink(file_path);
+    int fd = open(file_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return -1;
+    }
+    if (fchmod(fd, 0600) != 0) {
+        close(fd);
+        (void)unlink(file_path);
+        return -1;
+    }
+    size_t off = 0U;
+    while (off < data_len) {
+        ssize_t w = write(fd, data + off, data_len - off);
+        if (w <= 0) {
+            if (w < 0 && errno == EINTR) continue;
+            close(fd);
+            (void)unlink(file_path);
+            return -1;
+        }
+        off += (size_t)w;
+    }
+    if (geteuid() == 0 && target_uid > 0U) {
+        if (fchown(fd, (uid_t)target_uid, (gid_t)target_gid) != 0) {
+            close(fd);
+            (void)unlink(file_path);
+            return -1;
+        }
+    }
+    close(fd);
+    return 0;
+}
+
+static int read_disk_secret_0600(const char *path, unsigned char *out_buf, size_t cap, size_t *out_len) {
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) {
+        return -1;
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+    /* Enforce strict 0600 / 0400 permissions: reject group/other access */
+    if ((st.st_mode & 0077) != 0) {
+        close(fd);
+        return -1;
+    }
+    if (st.st_size < 0 || (size_t)st.st_size > cap) {
+        close(fd);
+        return -1;
+    }
+    size_t total = 0U;
+    while (total < (size_t)st.st_size) {
+        ssize_t r = read(fd, out_buf + total, (size_t)st.st_size - total);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            OPENSSL_cleanse(out_buf, cap);
+            return -1;
+        }
+        if (r == 0) break;
+        total += (size_t)r;
+    }
+    close(fd);
+    *out_len = total;
+    return 0;
+}
+#endif
+
+static int lookup_vault_env_buf(const char *env_buf, const char *key,
+                                const char **out_val, size_t *out_val_len) {
+    if (!env_buf || !key || !out_val || !out_val_len) return -1;
+    size_t klen = strlen(key);
+    const char *p = env_buf;
+    while (*p != '\0') {
+        const char *nl = strchr(p, '\n');
+        size_t line_len = nl ? (size_t)(nl - p) : strlen(p);
+        if (line_len > klen && memcmp(p, key, klen) == 0 && p[klen] == '=') {
+            *out_val = p + klen + 1U;
+            *out_val_len = line_len - klen - 1U;
+            return 0;
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    return -1;
+}
+
+int ar_supervisor_prepare_app_secrets_dir_named(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    const char *dir_leaf_name,
+    uint32_t target_uid,
+    uint32_t target_gid,
+    char *out_secrets_dir,
+    size_t out_secrets_dir_size) {
+    if (!m || !out_secrets_dir || out_secrets_dir_size == 0U) {
+        return -1;
+    }
+    out_secrets_dir[0] = '\0';
+
+    if (m->secret_count <= 0) {
+        return 0;
+    }
+    if (m->secret_count > AR_MAX_SECRETS) {
+        return -1;
+    }
+    if (sec_validate_app_name_c(m->name) != 0) {
+        return -1;
+    }
+    const char *leaf = (dir_leaf_name && dir_leaf_name[0] != '\0') ? dir_leaf_name : m->name;
+    if (sec_validate_app_name_c(leaf) != 0) {
+        return -1;
+    }
+    for (int i = 0; i < m->secret_count; i++) {
+        if (sec_validate_secret_name_c(m->secrets[i]) != 0) {
+            return -1;
+        }
+    }
+
+#ifdef _WIN32
+    (void)ctx;
+    (void)target_uid;
+    (void)target_gid;
+    return -1;
+#else
+    char run_dir[1024];
+    char base_dir[1024];
+    ar_supervisor_get_run_dir(ctx, run_dir, (int)sizeof(run_dir));
+    ar_supervisor_get_base_dir(ctx, base_dir, (int)sizeof(base_dir));
+    (void)mkdir(run_dir, 0755);
+
+    char secrets_root[1024];
+    int n = snprintf(secrets_root, sizeof(secrets_root), "%s/secrets", run_dir);
+    if (n < 0 || (size_t)n >= sizeof(secrets_root)) {
+        return -1;
+    }
+    /* 0711: traverse-only for non-owner (no directory listing) so UID-isolated
+     * child processes can reach their own 0700 <secrets_root>/<leaf> directory. */
+    if (ensure_restricted_dir_mode(secrets_root, 0711, 0U, 0U, 0) != 0) {
+        return -1;
+    }
+
+    char app_secrets_dir[1024];
+    n = snprintf(app_secrets_dir, sizeof(app_secrets_dir), "%s/%s", secrets_root, leaf);
+    if (n < 0 || (size_t)n >= sizeof(app_secrets_dir)) {
+        return -1;
+    }
+    ar_supervisor_cleanup_app_secrets_dir(app_secrets_dir);
+    if (ensure_restricted_dir_mode(app_secrets_dir, 0700, target_uid, target_gid, 1) != 0) {
+        return -1;
+    }
+
+    /* Optional source 1: supervisor in-memory encrypted vault store */
+    char *vault_buf = NULL;
+    int have_vault_buf = 0;
+    if (ctx && ctx->vault_configured && ctx->vault_store) {
+        const size_t vault_buf_cap = 65536U;
+        vault_buf = (char *)calloc(1, vault_buf_cap);
+        if (!vault_buf) {
+            ar_supervisor_cleanup_app_secrets_dir(app_secrets_dir);
+            return -1;
+        }
+        const char *auth_keys[AR_MAX_SECRETS];
+        for (int i = 0; i < m->secret_count; i++) {
+            auth_keys[i] = m->secrets[i];
+        }
+        if (alrios_vault_decrypt_and_inject_for_app(
+                ctx->vault_store,
+                ctx->vault_master_key,
+                ctx->vault_master_key_len,
+                m->name,
+                auth_keys,
+                (size_t)m->secret_count,
+                vault_buf,
+                vault_buf_cap) == 0) {
+            have_vault_buf = 1;
+        }
+    }
+
+    /* Optional source 2: <data_dir>/secrets/<name> (strict 0600) */
+    char data_secrets_dir[1024];
+    data_secrets_dir[0] = '\0';
+    if (access("/var/lib/alrios/data", F_OK) == 0) {
+        char candidate[1024];
+        n = snprintf(candidate, sizeof(candidate), "/var/lib/alrios/data/%s/secrets", m->name);
+        if (n > 0 && (size_t)n < sizeof(candidate) && access(candidate, F_OK) == 0) {
+            snprintf(data_secrets_dir, sizeof(data_secrets_dir), "%s", candidate);
+        }
+    }
+    if (data_secrets_dir[0] == '\0' && base_dir[0] != '\0') {
+        n = snprintf(data_secrets_dir, sizeof(data_secrets_dir), "%s/data/%s/secrets", base_dir, m->name);
+        if (n < 0 || (size_t)n >= sizeof(data_secrets_dir)) {
+            data_secrets_dir[0] = '\0';
+        }
+    }
+
+    unsigned char disk_buf[65536];
+    int rc = 0;
+    for (int i = 0; i < m->secret_count; i++) {
+        const char *key = m->secrets[i];
+        const char *val_ptr = NULL;
+        size_t val_len = 0U;
+        int loaded = 0;
+
+        if (have_vault_buf && lookup_vault_env_buf(vault_buf, key, &val_ptr, &val_len) == 0) {
+            if (write_secret_file_0600(app_secrets_dir, key,
+                                       (const unsigned char *)val_ptr, val_len,
+                                       target_uid, target_gid) != 0) {
+                rc = -1;
+                break;
+            }
+            loaded = 1;
+        }
+
+        if (!loaded && data_secrets_dir[0] != '\0') {
+            char disk_path[1280];
+            n = snprintf(disk_path, sizeof(disk_path), "%s/%s", data_secrets_dir, key);
+            if (n > 0 && (size_t)n < sizeof(disk_path)) {
+                size_t disk_len = 0U;
+                if (read_disk_secret_0600(disk_path, disk_buf, sizeof(disk_buf), &disk_len) == 0) {
+                    int wrc = write_secret_file_0600(app_secrets_dir, key,
+                                                     disk_buf, disk_len,
+                                                     target_uid, target_gid);
+                    OPENSSL_cleanse(disk_buf, sizeof(disk_buf));
+                    if (wrc != 0) {
+                        rc = -1;
+                        break;
+                    }
+                    loaded = 1;
+                }
+            }
+        }
+
+        if (!loaded) {
+            rc = -1; /* Fail-closed: declared secret missing or insecure permissions */
+            break;
+        }
+    }
+
+    OPENSSL_cleanse(disk_buf, sizeof(disk_buf));
+    if (vault_buf) {
+        OPENSSL_cleanse(vault_buf, 65536U);
+        free(vault_buf);
+    }
+
+    if (rc != 0) {
+        ar_supervisor_cleanup_app_secrets_dir(app_secrets_dir);
+        return -1;
+    }
+
+    n = snprintf(out_secrets_dir, out_secrets_dir_size, "%s", app_secrets_dir);
+    if (n < 0 || (size_t)n >= out_secrets_dir_size) {
+        ar_supervisor_cleanup_app_secrets_dir(app_secrets_dir);
+        return -1;
+    }
+    return 0;
+#endif
+}
+
+int ar_supervisor_prepare_app_secrets_dir(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    uint32_t target_uid,
+    uint32_t target_gid,
+    char *out_secrets_dir,
+    size_t out_secrets_dir_size) {
+    return ar_supervisor_prepare_app_secrets_dir_named(
+        ctx, m, m ? m->name : NULL, target_uid, target_gid,
+        out_secrets_dir, out_secrets_dir_size);
+}
+
+int ar_supervisor_load_vault_from_files(
+    ar_supervisor_context_t *ctx,
+    const char *store_path,
+    const char *key_path) {
+    if (!ctx || !store_path || !key_path) return -1;
+#ifdef _WIN32
+    return -1;
+#else
+    unsigned char key_buf[32];
+    size_t key_len = 0U;
+    if (read_disk_secret_0600(key_path, key_buf, sizeof(key_buf), &key_len) != 0 || key_len == 0U) {
+        OPENSSL_cleanse(key_buf, sizeof(key_buf));
+        return -1;
+    }
+    alrios_vault_store_t loaded_store;
+    memset(&loaded_store, 0, sizeof(loaded_store));
+    if (alrios_vault_store_load_file(store_path, &loaded_store) != 0) {
+        OPENSSL_cleanse(key_buf, sizeof(key_buf));
+        return -1;
+    }
+    if (ctx->vault_store_owned) {
+        alrios_vault_store_free(&ctx->owned_vault_store);
+        ctx->vault_store_owned = 0;
+    }
+    ctx->owned_vault_store = loaded_store;
+    ctx->vault_store_owned = 1;
+    int rc = ar_supervisor_set_vault(ctx, &ctx->owned_vault_store, key_buf, key_len);
+    OPENSSL_cleanse(key_buf, sizeof(key_buf));
+    if (rc != 0) {
+        alrios_vault_store_free(&ctx->owned_vault_store);
+        ctx->vault_store_owned = 0;
+        return -1;
+    }
+    return 0;
+#endif
 }
 
 static void loader_spawn(ar_supervisor_context_t *ctx, loader_app_t *a) {
@@ -2073,6 +2583,10 @@ int ar_supervisor_stop_app(ar_supervisor_context_t *ctx, const char *name) {
     if (ctx->app_mutex) ar_mutex_lock(ctx->app_mutex);
     drain_app_pipes(a);
     close_app_pipes(a);
+    if (a->secrets_dir[0] != '\0') {
+        ar_supervisor_cleanup_app_secrets_dir(a->secrets_dir);
+        a->secrets_dir[0] = '\0';
+    }
     ar_watchdog_reset(&a->watchdog);
     a->pid = 0;
     a->state = APP_STOPPED;
@@ -2441,6 +2955,10 @@ void ar_supervisor_stop_all(ar_supervisor_context_t *ctx) {
             ctx->apps[i].state = APP_STOPPED;
         }
         close_app_pipes(&ctx->apps[i]);
+        if (ctx->apps[i].secrets_dir[0] != '\0') {
+            ar_supervisor_cleanup_app_secrets_dir(ctx->apps[i].secrets_dir);
+            ctx->apps[i].secrets_dir[0] = '\0';
+        }
     }
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
 }

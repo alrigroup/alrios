@@ -328,6 +328,31 @@ alrios_pic(arvault_legacy)
 target_include_directories(arvault_legacy PUBLIC "${ALRIOS_PUBLIC_INCLUDE_DIR}" "${ALRIOS_CORE_DIR}")
 target_link_libraries(arvault_legacy PUBLIC arvault)
 
+find_program(ALRIOS_CARGO_EXECUTABLE cargo)
+set(ALRIOS_SEC_CRATE_DIR "${CMAKE_SOURCE_DIR}/crates/alrios-sec")
+if(ALRIOS_CARGO_EXECUTABLE AND EXISTS "${ALRIOS_SEC_CRATE_DIR}/Cargo.toml")
+    set(ALRIOS_SEC_LIB_PATH "${ALRIOS_SEC_CRATE_DIR}/target/release/${CMAKE_STATIC_LIBRARY_PREFIX}alrios_sec${CMAKE_STATIC_LIBRARY_SUFFIX}")
+    add_custom_command(
+        OUTPUT "${ALRIOS_SEC_LIB_PATH}"
+        COMMAND "${ALRIOS_CARGO_EXECUTABLE}" build --release --manifest-path "${ALRIOS_SEC_CRATE_DIR}/Cargo.toml"
+        DEPENDS
+            "${ALRIOS_SEC_CRATE_DIR}/Cargo.toml"
+            "${ALRIOS_SEC_CRATE_DIR}/src/lib.rs"
+            "${ALRIOS_SEC_CRATE_DIR}/src/core.rs"
+            "${ALRIOS_SEC_CRATE_DIR}/src/ffi.rs"
+        WORKING_DIRECTORY "${ALRIOS_SEC_CRATE_DIR}"
+        COMMENT "Building Rust alrios-sec staticlib"
+        VERBATIM
+    )
+    add_custom_target(alrios_sec_build DEPENDS "${ALRIOS_SEC_LIB_PATH}")
+    add_library(alrios_sec STATIC IMPORTED GLOBAL)
+    set_target_properties(alrios_sec PROPERTIES IMPORTED_LOCATION "${ALRIOS_SEC_LIB_PATH}")
+    add_dependencies(alrios_sec alrios_sec_build)
+    set(ALRIOS_HAS_RUST_SEC TRUE)
+else()
+    set(ALRIOS_HAS_RUST_SEC FALSE)
+endif()
+
 add_library(arsupervisor STATIC
     daemons/supervisor/context.c
     daemons/supervisor/loader.c
@@ -346,6 +371,13 @@ target_link_libraries(arsupervisor PUBLIC
     arkernel arlog ararchive armanifest arsupervisor_policy arguest_router ardeploy arvault_store
     OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS}
 )
+if(ALRIOS_HAS_RUST_SEC)
+    target_compile_definitions(arsupervisor PUBLIC ALRIOS_HAS_RUST_SEC=1)
+    target_link_libraries(arsupervisor PUBLIC alrios_sec)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(arsupervisor PUBLIC m)
+    endif()
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(arsupervisor PUBLIC arsandbox_linux)
 endif()

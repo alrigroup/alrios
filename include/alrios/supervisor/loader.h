@@ -85,6 +85,36 @@ int  ar_supervisor_prepare_app_envp(
     size_t *out_count);
 void ar_supervisor_free_app_envp(char **envp, size_t count);
 
+/*
+ * Materialize declared manifest secrets into a restricted 0700 directory
+ * containing 0600 files (one per secret), sourced from the supervisor's
+ * encrypted vault store or <data_dir>/secrets/<name> (0600).
+ * Never touches /proc/<arcore>/environ. Fail-closed if any secret is missing
+ * or fails validation.
+ */
+int ar_supervisor_prepare_app_secrets_dir(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    uint32_t target_uid,
+    uint32_t target_gid,
+    char *out_secrets_dir,
+    size_t out_secrets_dir_size);
+int ar_supervisor_prepare_app_secrets_dir_named(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    const char *dir_leaf_name,
+    uint32_t target_uid,
+    uint32_t target_gid,
+    char *out_secrets_dir,
+    size_t out_secrets_dir_size);
+void ar_supervisor_cleanup_app_secrets_dir(const char *secrets_dir);
+
+/* Load an encrypted vault store + 0600 key file into the supervisor context. */
+int ar_supervisor_load_vault_from_files(
+    ar_supervisor_context_t *ctx,
+    const char *store_path,
+    const char *key_path);
+
 #ifdef __cplusplus
 }
 #endif

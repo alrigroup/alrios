@@ -93,3 +93,7 @@ src/apps/fourtech.web
 alrios-installer-*
 alrios-setup*
 
+# Rust crates build artifacts
+crates/*/target/
+
+
