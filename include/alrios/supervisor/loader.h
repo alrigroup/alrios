@@ -99,6 +99,14 @@ int ar_supervisor_prepare_app_secrets_dir(
     uint32_t target_gid,
     char *out_secrets_dir,
     size_t out_secrets_dir_size);
+int ar_supervisor_prepare_app_secrets_dir_named(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    const char *dir_leaf_name,
+    uint32_t target_uid,
+    uint32_t target_gid,
+    char *out_secrets_dir,
+    size_t out_secrets_dir_size);
 void ar_supervisor_cleanup_app_secrets_dir(const char *secrets_dir);
 
 /* Load an encrypted vault store + 0600 key file into the supervisor context. */

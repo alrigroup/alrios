@@ -650,8 +650,17 @@ int ar_supervisor_hotreload_deploy(
         cand->secrets_dir[0] = '\0';
     }
     if (have_manifest && manifest.secret_count > 0) {
-        if (ar_supervisor_prepare_app_secrets_dir(ctx, &manifest, 0U, 0U,
-                                                  cand->secrets_dir, sizeof(cand->secrets_dir)) != 0) {
+        char slot_leaf[AR_APP_NAME_MAX];
+        int sn = snprintf(slot_leaf, sizeof(slot_leaf), "%s_s%d", app_name, candidate_idx);
+        if (sn < 0 || (size_t)sn >= sizeof(slot_leaf)) {
+            cand->state = HOTRELOAD_ABORTED;
+            if (ctx->hotreload_mutex) ar_mutex_unlock(ctx->hotreload_mutex);
+            if (out_log && out_log_size > 0)
+                snprintf(out_log, out_log_size, "ERR: Nome de slot de secrets excede o limite");
+            return -6;
+        }
+        if (ar_supervisor_prepare_app_secrets_dir_named(ctx, &manifest, slot_leaf, 0U, 0U,
+                                                        cand->secrets_dir, sizeof(cand->secrets_dir)) != 0) {
             cand->state = HOTRELOAD_ABORTED;
             if (ctx->hotreload_mutex) ar_mutex_unlock(ctx->hotreload_mutex);
             if (out_log && out_log_size > 0)
@@ -696,6 +705,10 @@ int ar_supervisor_hotreload_deploy(
         (void)ar_process_signal(pid, AR_PROCESS_SIGNAL_KILL, 0);
         (void)ar_process_wait(pid);
         cand->pid = 0;
+        if (cand->secrets_dir[0] != '\0') {
+            ar_supervisor_cleanup_app_secrets_dir(cand->secrets_dir);
+            cand->secrets_dir[0] = '\0';
+        }
         cand->state = HOTRELOAD_ABORTED;
         if (ctx->hotreload_mutex) ar_mutex_unlock(ctx->hotreload_mutex);
         if (out_log && out_log_size > 0)
@@ -718,6 +731,10 @@ int ar_supervisor_hotreload_deploy(
         cand->state = HOTRELOAD_ABORTED;
         ar_process_kill(cand->pid);
         cand->pid = 0;
+        if (cand->secrets_dir[0] != '\0') {
+            ar_supervisor_cleanup_app_secrets_dir(cand->secrets_dir);
+            cand->secrets_dir[0] = '\0';
+        }
         if (ctx->hotreload_mutex) ar_mutex_unlock(ctx->hotreload_mutex);
         if (out_log && out_log_size > 0)
             snprintf(out_log, out_log_size, "FAIL: Processo no Slot %d abortou durante os health probes sinteticos", candidate_idx);
@@ -741,6 +758,10 @@ int ar_supervisor_hotreload_deploy(
                                          &exit_status);
         old_slot->state = HOTRELOAD_TERMINATED;
         old_slot->pid = 0;
+        if (old_slot->secrets_dir[0] != '\0') {
+            ar_supervisor_cleanup_app_secrets_dir(old_slot->secrets_dir);
+            old_slot->secrets_dir[0] = '\0';
+        }
     }
 
     if (out_log && out_log_size > 0) {

@@ -1520,8 +1520,10 @@ void ar_supervisor_cleanup_app_secrets_dir(const char *secrets_dir) {
 }
 
 #ifndef _WIN32
-static int ensure_restricted_dir_0700(const char *dir_path, uint32_t target_uid, uint32_t target_gid, int apply_owner) {
-    if (mkdir(dir_path, 0700) != 0 && errno != EEXIST) {
+static int ensure_restricted_dir_mode(const char *dir_path, mode_t mode,
+                                      uint32_t target_uid, uint32_t target_gid,
+                                      int apply_owner) {
+    if (mkdir(dir_path, mode) != 0 && errno != EEXIST) {
         return -1;
     }
     int fd = open(dir_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -1533,7 +1535,7 @@ static int ensure_restricted_dir_0700(const char *dir_path, uint32_t target_uid,
         close(fd);
         return -1;
     }
-    if (fchmod(fd, 0700) != 0) {
+    if (fchmod(fd, mode) != 0) {
         close(fd);
         return -1;
     }
@@ -1643,9 +1645,10 @@ static int lookup_vault_env_buf(const char *env_buf, const char *key,
     return -1;
 }
 
-int ar_supervisor_prepare_app_secrets_dir(
+int ar_supervisor_prepare_app_secrets_dir_named(
     const ar_supervisor_context_t *ctx,
     const ar_app_manifest_t *m,
+    const char *dir_leaf_name,
     uint32_t target_uid,
     uint32_t target_gid,
     char *out_secrets_dir,
@@ -1662,6 +1665,10 @@ int ar_supervisor_prepare_app_secrets_dir(
         return -1;
     }
     if (sec_validate_app_name_c(m->name) != 0) {
+        return -1;
+    }
+    const char *leaf = (dir_leaf_name && dir_leaf_name[0] != '\0') ? dir_leaf_name : m->name;
+    if (sec_validate_app_name_c(leaf) != 0) {
         return -1;
     }
     for (int i = 0; i < m->secret_count; i++) {
@@ -1687,17 +1694,19 @@ int ar_supervisor_prepare_app_secrets_dir(
     if (n < 0 || (size_t)n >= sizeof(secrets_root)) {
         return -1;
     }
-    if (ensure_restricted_dir_0700(secrets_root, 0U, 0U, 0) != 0) {
+    /* 0711: traverse-only for non-owner (no directory listing) so UID-isolated
+     * child processes can reach their own 0700 <secrets_root>/<leaf> directory. */
+    if (ensure_restricted_dir_mode(secrets_root, 0711, 0U, 0U, 0) != 0) {
         return -1;
     }
 
     char app_secrets_dir[1024];
-    n = snprintf(app_secrets_dir, sizeof(app_secrets_dir), "%s/%s", secrets_root, m->name);
+    n = snprintf(app_secrets_dir, sizeof(app_secrets_dir), "%s/%s", secrets_root, leaf);
     if (n < 0 || (size_t)n >= sizeof(app_secrets_dir)) {
         return -1;
     }
     ar_supervisor_cleanup_app_secrets_dir(app_secrets_dir);
-    if (ensure_restricted_dir_0700(app_secrets_dir, target_uid, target_gid, 1) != 0) {
+    if (ensure_restricted_dir_mode(app_secrets_dir, 0700, target_uid, target_gid, 1) != 0) {
         return -1;
     }
 
@@ -1806,6 +1815,18 @@ int ar_supervisor_prepare_app_secrets_dir(
     }
     return 0;
 #endif
+}
+
+int ar_supervisor_prepare_app_secrets_dir(
+    const ar_supervisor_context_t *ctx,
+    const ar_app_manifest_t *m,
+    uint32_t target_uid,
+    uint32_t target_gid,
+    char *out_secrets_dir,
+    size_t out_secrets_dir_size) {
+    return ar_supervisor_prepare_app_secrets_dir_named(
+        ctx, m, m ? m->name : NULL, target_uid, target_gid,
+        out_secrets_dir, out_secrets_dir_size);
 }
 
 int ar_supervisor_load_vault_from_files(
@@ -2934,6 +2955,10 @@ void ar_supervisor_stop_all(ar_supervisor_context_t *ctx) {
             ctx->apps[i].state = APP_STOPPED;
         }
         close_app_pipes(&ctx->apps[i]);
+        if (ctx->apps[i].secrets_dir[0] != '\0') {
+            ar_supervisor_cleanup_app_secrets_dir(ctx->apps[i].secrets_dir);
+            ctx->apps[i].secrets_dir[0] = '\0';
+        }
     }
     if (ctx->app_mutex) ar_mutex_unlock(ctx->app_mutex);
 }

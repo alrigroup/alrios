@@ -121,6 +121,16 @@ static void test_vault_secrets_dir(ar_supervisor_context_t *ctx, const char *bas
     assert(ar_supervisor_prepare_app_secrets_dir(ctx, &m, 0U, 0U, out_dir, sizeof(out_dir)) == 0);
     assert(out_dir[0] != '\0');
 
+    /* Verify secrets_root is 0711 (traverse-only for UID-isolated apps) and app dir is 0700 */
+    char secrets_root[1200];
+    snprintf(secrets_root, sizeof(secrets_root), "%s/secrets", ctx->run_dir);
+    struct stat st_root;
+    assert(stat(secrets_root, &st_root) == 0);
+    assert((st_root.st_mode & 0777) == 0711);
+    struct stat st_app;
+    assert(stat(out_dir, &st_app) == 0);
+    assert((st_app.st_mode & 0777) == 0700);
+
     char materialized[1200];
     snprintf(materialized, sizeof(materialized), "%s/API_KEY", out_dir);
     struct stat st;
@@ -254,6 +264,11 @@ int main(void) {
     test_node_hotreload_deploy(ctx, tmp_dir, scfg.base_dir);
 
     ar_supervisor_context_destroy(ctx);
+
+    /* Verify hotreload slot secrets directory was scrubbed on supervisor destroy */
+    char hot_sec_dir[1200];
+    snprintf(hot_sec_dir, sizeof(hot_sec_dir), "%s/secrets/nodehot_s0/HOT_TOKEN", scfg.run_dir);
+    assert(access(hot_sec_dir, F_OK) != 0);
 
     char cleanup[400];
     snprintf(cleanup, sizeof(cleanup), "rm -rf '%s'", tmp_dir);
