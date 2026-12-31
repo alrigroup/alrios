@@ -1,0 +1,15 @@
+[package]
+name = "alrios-sec"
+version = "0.1.0"
+edition = "2021"
+description = "Memory-safe security validation, Landlock path sanitization, and constant-time SHA-256 verification for ALRIOS"
+license = "LicenseRef-ARGLP"
+
+[lib]
+name = "alrios_sec"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

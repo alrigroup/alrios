@@ -53,6 +53,7 @@ typedef struct loader_app {
     char last_start_stage[32];
     int last_start_errno;
     char last_error[256];
+    char secrets_dir[1024];
     ar_log_ringbuf_t ringbuf;
     ar_watchdog_state_t watchdog;
 } loader_app_t;
@@ -75,6 +76,7 @@ typedef struct hotreload_slot {
     hotreload_slot_state_t  state;
     char                    staging_dir[1024];
     char                    bin_path[1024];
+    char                    secrets_dir[1024];
 } hotreload_slot_t;
 
 typedef struct hotreload_app_context {
@@ -136,6 +138,8 @@ struct ar_supervisor_context {
 
     /* In-memory Vault store & master key (Issue #12) */
     const alrios_vault_store_t *vault_store;
+    alrios_vault_store_t        owned_vault_store;
+    int                         vault_store_owned;
     uint8_t                     vault_master_key[32];
     size_t                      vault_master_key_len;
     int                         vault_configured;
