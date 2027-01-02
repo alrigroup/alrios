@@ -288,7 +288,7 @@ The `.arapp` format is an immutable binary envelope structured with rigid 32-bit
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -518,7 +518,7 @@ The ALRIOS cryptographic hierarchy guarantees non-repudiation, quantum-resistanc
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -638,7 +638,7 @@ int alrios_aes256_gcm_encrypt(
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -676,7 +676,7 @@ The loader orchestrates memory-only decryption, descriptor sealing, execution ri
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -908,7 +908,7 @@ int alrios_memloader_run(
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1000,7 +1000,7 @@ To allow sub-20ms atomic hot-reloads without losing active SQLite sessions or re
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1056,7 +1056,7 @@ Unsigned, un-homologated developer code runs inside a DevMode Sandbox Ring. It i
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1190,7 +1190,7 @@ int alrios_sandbox_apply_seccomp(void) {
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1255,7 +1255,7 @@ int alrios_ipc_recv_frame(
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1344,7 +1344,7 @@ int alrios_ipc_recv_frame(
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1414,7 +1414,7 @@ int alrios_send_live_fd(int unix_sock, int fd_to_send) {
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE.
  * ==================================================================== */
 
@@ -1519,7 +1519,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1609,7 +1609,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1699,7 +1699,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1789,7 +1789,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1879,7 +1879,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -1969,7 +1969,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2059,7 +2059,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2149,7 +2149,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2239,7 +2239,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2329,7 +2329,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2419,7 +2419,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2509,7 +2509,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2599,7 +2599,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2689,7 +2689,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2779,7 +2779,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2869,7 +2869,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -2959,7 +2959,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3049,7 +3049,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3139,7 +3139,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3229,7 +3229,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3319,7 +3319,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3409,7 +3409,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3499,7 +3499,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3589,7 +3589,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3679,7 +3679,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3769,7 +3769,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3859,7 +3859,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -3949,7 +3949,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4039,7 +4039,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4129,7 +4129,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4219,7 +4219,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4309,7 +4309,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4399,7 +4399,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4489,7 +4489,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4579,7 +4579,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4669,7 +4669,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4759,7 +4759,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4849,7 +4849,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -4939,7 +4939,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5029,7 +5029,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5119,7 +5119,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5209,7 +5209,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5299,7 +5299,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5389,7 +5389,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5479,7 +5479,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5569,7 +5569,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5659,7 +5659,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5749,7 +5749,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5839,7 +5839,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5929,7 +5929,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6019,7 +6019,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6109,7 +6109,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6199,7 +6199,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6289,7 +6289,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6379,7 +6379,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6469,7 +6469,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6559,7 +6559,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6649,7 +6649,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6739,7 +6739,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6829,7 +6829,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6919,7 +6919,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7009,7 +7009,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7099,7 +7099,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7189,7 +7189,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7279,7 +7279,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7369,7 +7369,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7459,7 +7459,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7549,7 +7549,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7639,7 +7639,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7729,7 +7729,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7819,7 +7819,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7909,7 +7909,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7999,7 +7999,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8089,7 +8089,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8179,7 +8179,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8269,7 +8269,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8359,7 +8359,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8449,7 +8449,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8539,7 +8539,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8629,7 +8629,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8719,7 +8719,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8809,7 +8809,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8899,7 +8899,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -8989,7 +8989,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9079,7 +9079,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9169,7 +9169,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9259,7 +9259,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9349,7 +9349,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9439,7 +9439,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9529,7 +9529,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9619,7 +9619,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9709,7 +9709,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9799,7 +9799,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9889,7 +9889,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9979,7 +9979,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10069,7 +10069,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10159,7 +10159,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10249,7 +10249,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10339,7 +10339,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10429,7 +10429,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10519,7 +10519,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10609,7 +10609,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10699,7 +10699,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10789,7 +10789,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10879,7 +10879,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10969,7 +10969,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11059,7 +11059,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11149,7 +11149,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11239,7 +11239,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11329,7 +11329,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11419,7 +11419,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11509,7 +11509,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11599,7 +11599,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11689,7 +11689,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11779,7 +11779,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11869,7 +11869,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11959,7 +11959,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -12049,7 +12049,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -12139,7 +12139,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -12229,7 +12229,7 @@ Validate constant-time equality semantics, deterministic SHA-512 output, zeroiza
 4. The cryptographic self-test completed successfully before this test begins.
 
 ```c
-/* Copyright (c) 2026 ALRI Development. All rights reserved. */
+/* Copyright (c) 2027 ALRI Development. All rights reserved. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -12355,7 +12355,7 @@ Hook execution order is lexicographic byte order by filename after filtering for
 
 ```c
 /* ====================================================================
- * Copyright (c) 2026 ALRI Development. All rights reserved.
+ * Copyright (c) 2027 ALRI Development. All rights reserved.
  * ==================================================================== */
 
 #ifndef ALRIOS_HOOKS_H

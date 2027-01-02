@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 ALRIGROUP and its affiliates.
+ * Copyright (c) 2027 ALRIGROUP and its affiliates.
  * Issue #7 Tests: Immutable arapp_v2 sections + memfd_create + fexecve
  */
 

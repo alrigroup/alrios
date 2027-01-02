@@ -80,4 +80,4 @@ build.bat
 - **Official Website:** [https://alrigroup.com/](https://alrigroup.com/)
 - **License:** Governed by **ARGLP (ALRI GROUP LICENSE PERMISSIVE - Version 2)**. See [LICENSE](../LICENSE) for full terms.
 
-<p align="center">© 2026 ALRI Group and its affiliates. Engineered by ALRI Development.</p>
+<p align="center">© 2027 ALRI Group and its affiliates. Engineered by ALRI Development.</p>

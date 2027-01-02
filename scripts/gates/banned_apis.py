@@ -6,7 +6,7 @@ Acceptance Criterion 1:
 Rejects unsafe C functions (strcpy, strcat, sprintf, vsprintf, gets, system, popen)
 at build/scan time with clear diagnostic error.
 
-Copyright (c) 2026 ALRIGROUP and its affiliates.
+Copyright (c) 2027 ALRIGROUP and its affiliates.
 Engineered and maintained by ALRI Development.
 
 This code is licensed under the ARGLP - ALRI GROUP LICENSE PERMISSIVE

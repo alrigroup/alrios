@@ -130,7 +130,7 @@ ARWE is the modern standard for web apps in ALRIOS. It transforms frontend and W
 name=my-app
 port=3055
 bind=127.0.0.1
-copyright=Copyright (c) 2026 Developer Name. All rights reserved.
+copyright=Copyright (c) 2027 Developer Name. All rights reserved.
 
 [arws]
 gateway=127.0.0.1:9500
@@ -299,7 +299,7 @@ if (document.readyState === 'loading') {
 name=analytics
 port=3090
 bind=127.0.0.1
-copyright=Copyright (c) 2026 ALRIGROUP.
+copyright=Copyright (c) 2027 ALRIGROUP.
 
 [arws]
 gateway=127.0.0.1:9500
