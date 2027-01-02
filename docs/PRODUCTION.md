@@ -95,4 +95,4 @@ You can verify at runtime using `alrios_sandbox_verify_proc_hidepid()` (returns 
 
 ---
 
-*Engineered by ALRI Development. Governed by ALRI GROUP © 2026 — All rights reserved.*
+*Engineered by ALRI Development. Governed by ALRI GROUP © 2027 — All rights reserved.*

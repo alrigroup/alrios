@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 ALRIGROUP and its affiliates.
+ * Copyright (c) 2027 ALRIGROUP and its affiliates.
  *
  * End-to-end verification of:
  *   1. Rust alrios-sec C-ABI FFI (app name, rel path, secret name, Landlock, SHA-256)

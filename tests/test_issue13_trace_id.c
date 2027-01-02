@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 ALRIGROUP and its affiliates.
+ * Copyright (c) 2027 ALRIGROUP and its affiliates.
  * Issue #13 Tests: X-ALRI-Trace-ID generation, validation, and propagation
  */
 

@@ -184,5 +184,5 @@ In-depth technical architecture and operational specifications in **[`/docs`](do
     <source media="(prefers-color-scheme: light)" srcset="https://cdn.alrigroup.com/alridev_short-v-black.png">
     <img alt="ARD Seal" src="https://cdn.alrigroup.com/alridev_short-v-white.png" width="80">
   </picture><br>
-  <sub>© 2026 ALRI Group and its affiliates. Engineered and maintained by ALRI Development.</sub>
+  <sub>© 2027 ALRI Group and its affiliates. Engineered and maintained by ALRI Development.</sub>
 </p>

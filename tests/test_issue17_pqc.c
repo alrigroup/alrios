@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 ALRIGROUP and its affiliates.
+ * Copyright (c) 2027 ALRIGROUP and its affiliates.
  * Issue #17 Tests: Mandatory Post-Quantum Cryptography (ML-DSA-65 / ML-KEM-768)
  */
 

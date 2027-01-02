@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 ALRIGROUP and its affiliates.
+ * Copyright (c) 2027 ALRIGROUP and its affiliates.
  * Issue #8 Tests: AOT JS/Python compilation plans + SO_PEERCRED authenticated ar_ipc
  */
 
