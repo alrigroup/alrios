@@ -8,7 +8,7 @@
     "version": "1.0.0",
     "license": "ARGLP",
     "status": "stable",
-    "updated_at": "2026-12-11T01:42:12.000Z",
+    "updated_at": "2027-01-02T15:18:10.000Z",
     "tags": [],
     "lead": "alexsanderalri"
   },
@@ -747,7 +747,7 @@
             {
               "type": "code",
               "language": "ini",
-              "code": "[app]\nname=my-app\nport=3055\nbind=127.0.0.1\ncopyright=Copyright (c) 2026 Developer Name. All rights reserved.\n\n[arws]\ngateway=127.0.0.1:9500\nroute.host=myapp.localhost\nroute.path=/*\nroute.mode=production\n\n[unit:main]\nsource=web/\nentry=main.arhtml\ncompile=main.js\ncompile.lang=js\nobfuscate=yes\ncopyright=Proprietary Frontend Core - Unauthorized copying prohibited.\n\n[unit:native_calc]\nsource=units/c\ncompile=calc.wasm\ncompile.lang=c\nobfuscate=yes"
+              "code": "[app]\nname=my-app\nport=3055\nbind=127.0.0.1\ncopyright=Copyright (c) 2027 Developer Name. All rights reserved.\n\n[arws]\ngateway=127.0.0.1:9500\nroute.host=myapp.localhost\nroute.path=/*\nroute.mode=production\n\n[unit:main]\nsource=web/\nentry=main.arhtml\ncompile=main.js\ncompile.lang=js\nobfuscate=yes\ncopyright=Proprietary Frontend Core - Unauthorized copying prohibited.\n\n[unit:native_calc]\nsource=units/c\ncompile=calc.wasm\ncompile.lang=c\nobfuscate=yes"
             },
             {
               "type": "divider"
@@ -1000,7 +1000,7 @@
             {
               "type": "code",
               "language": "ini",
-              "code": "[app]\nname=analytics\nport=3090\nbind=127.0.0.1\ncopyright=Copyright (c) 2026 ALRIGROUP.\n\n[arws]\ngateway=127.0.0.1:9500\nroute.host=analytics.localhost\nroute.path=/*\n\n[unit:main]\nsource=web/\nentry=main.arhtml\ncompile=main.js\ncompile.lang=js\nobfuscate=yes\n\n[unit:calc]\nsource=units/c\ncompile=calc.wasm\ncompile.lang=c\nobfuscate=yes"
+              "code": "[app]\nname=analytics\nport=3090\nbind=127.0.0.1\ncopyright=Copyright (c) 2027 ALRIGROUP.\n\n[arws]\ngateway=127.0.0.1:9500\nroute.host=analytics.localhost\nroute.path=/*\n\n[unit:main]\nsource=web/\nentry=main.arhtml\ncompile=main.js\ncompile.lang=js\nobfuscate=yes\n\n[unit:calc]\nsource=units/c\ncompile=calc.wasm\ncompile.lang=c\nobfuscate=yes"
             },
             {
               "type": "heading",
@@ -2046,7 +2046,7 @@
             },
             {
               "type": "paragraph",
-              "text": "Engineered by ALRI Development. Governed by ALRI GROUP © 2026 — All rights reserved."
+              "text": "Engineered by ALRI Development. Governed by ALRI GROUP © 2027 — All rights reserved."
             }
           ]
         }
@@ -3216,8 +3216,8 @@
     }
   ],
   "source": {
-    "docs_ref": "bd4f69f2c2a5530daf73cdf764762b7cdfa9564e",
-    "docs_updated_at": "2026-12-11T01:42:12.000Z",
+    "docs_ref": "7dced75567b862714725900e8c7e6f880687862f",
+    "docs_updated_at": "2027-01-02T15:18:10.000Z",
     "ownership": {
       "path": "alri-responsibility.arord",
       "sha256": "c3de3f4d38b7e676ca4670a24590ce452b77fc92fa364cb5d2ca03cb92779a34"
